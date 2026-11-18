@@ -17,7 +17,9 @@ public class ConsumePayloads extends Consume{
     @Override
     public float efficiency(Building build){
         float mult = multiplier.get(build);
-        for(PayloadStack stack : payloads){
+        //prevent multithreading crash due to shared iterators
+        for(int i = 0; i < payloads.size; i++){
+            var stack = payloads.get(i);
             if(!build.getPayloads().contains(stack.item, Math.round(stack.amount * mult))){
                 return 0f;
             }
@@ -28,7 +30,8 @@ public class ConsumePayloads extends Consume{
     @Override
     public void trigger(Building build){
         float mult = multiplier.get(build);
-        for(PayloadStack stack : payloads){
+        for(int i = 0; i < payloads.size; i++){
+            var stack = payloads.get(i);
             build.getPayloads().remove(stack.item, Math.round(stack.amount * mult));
         }
     }
@@ -36,7 +39,8 @@ public class ConsumePayloads extends Consume{
     @Override
     public void display(Stats stats){
 
-        for(var stack : payloads){
+        for(int i = 0; i < payloads.size; i++){
+            var stack = payloads.get(i);
             stats.add(Stat.input, t -> {
                 t.add(StatValues.stack(stack));
                 t.add(stack.item.localizedName).padLeft(4).padRight(4);
@@ -49,11 +53,11 @@ public class ConsumePayloads extends Consume{
         var inv = build.getPayloads();
 
         table.table(c -> {
-            int i = 0;
-            for(var stack : payloads){
+            for(int i = 0; i < payloads.size; i++){
+                var stack = payloads.get(i);
                 c.add(new ReqImage(StatValues.stack(stack.item, Math.round(stack.amount * multiplier.get(build))),
                 () -> inv.contains(stack.item, Math.round(stack.amount * multiplier.get(build))))).padRight(8);
-                if(++i % 4 == 0) c.row();
+                if((i + 1) % 4 == 0) c.row();
             }
         }).left();
     }

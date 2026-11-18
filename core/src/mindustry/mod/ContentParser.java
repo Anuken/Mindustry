@@ -1187,6 +1187,7 @@ public class ContentParser{
     }
 
     <T> T make(Class<T> type){
+        checkParse(type);
         try{
             Constructor<T> cons = type.getDeclaredConstructor();
             cons.setAccessible(true);
@@ -1197,6 +1198,7 @@ public class ContentParser{
     }
 
     private <T> T make(Class<T> type, String name){
+        checkParse(type);
         try{
             Constructor<T> cons = type.getDeclaredConstructor(String.class);
             cons.setAccessible(true);
@@ -1207,6 +1209,7 @@ public class ContentParser{
     }
 
     private <T> Prov<T> supply(Class<T> type){
+        checkParse(type);
         try{
             Constructor<T> cons = type.getDeclaredConstructor();
             return () -> {
@@ -1441,6 +1444,10 @@ public class ContentParser{
         return false;
     }
 
+    private static void checkParse(Class<?> type){
+        if(!canParse(type)) throw new IllegalArgumentException("Objects of type '" + type.getName() + "' cannot be created from JSON.");
+    }
+
     /** @return whether JSON may edit this field. Fields inherited from classes that cannot be parsed (e.g. java.lang.Thread) are off-limits. */
     public static boolean canParse(Field field){
         return isParseableClass(field.getDeclaringClass());
@@ -1478,13 +1485,20 @@ public class ContentParser{
 
         //try to resolve it as a raw class name
         if(base.indexOf('.') != -1 && allowClassResolution){
+            Class<?> found = null;
+            //don't initialize the class, as static initializers of disallowed classes must not run
             try{
-                return (Class<T>)Class.forName(base);
+                found = Class.forName(base, false, ContentParser.class.getClassLoader());
             }catch(Exception ignored){
                 //try to use mod class loader
                 try{
-                    return (Class<T>)Class.forName(base, true, mods.mainLoader());
+                    found = Class.forName(base, false, mods.mainLoader());
                 }catch(Exception ignore){}
+            }
+
+            if(found != null){
+                checkParse(found);
+                return (Class<T>)found;
             }
         }
 

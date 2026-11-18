@@ -597,7 +597,7 @@ public class CoreBlock extends StorageBlock{
         public void changeTeam(Team next, boolean updatePower){
             if(this.team == next) return;
 
-            ItemModule network = items, snapshot = items.copy();
+            ItemModule snapshot = items.copy();
             int totalCapacity = storageCapacity;
 
             //the old team keeps the linked storage, each with its share of the items
@@ -605,12 +605,7 @@ public class CoreBlock extends StorageBlock{
 
             //if other cores remain, the network stays with them and this core only takes its own share
             if(sharesItems()){
-                items = new ItemModule();
-                for(Item item : content.items()){
-                    int amount = Math.min(itemCapacity, (int)(snapshot.get(item) * (float)itemCapacity / totalCapacity));
-                    items.set(item, amount);
-                    network.remove(item, amount);
-                }
+                items = takeShare(items, snapshot, itemCapacity, totalCapacity, true);
             }
 
             unregister();
@@ -902,15 +897,26 @@ public class CoreBlock extends StorageBlock{
             proximity.each(e -> owns(e) && e.items == network, t -> {
                 StorageBuild ent = (StorageBuild)t;
                 ent.linkedCore = null;
-                ent.items = new ItemModule();
-                for(Item item : content.items()){
-                    int amount = (int)Math.min(ent.block.itemCapacity, snapshot.get(item) * (float)ent.block.itemCapacity / totalCapacity);
-                    ent.items.set(item, amount);
-                    if(subtract){
-                        network.remove(item, amount);
-                    }
-                }
+                ent.items = takeShare(network, snapshot, ent.block.itemCapacity, totalCapacity, subtract);
             });
+        }
+
+        /**
+         * @return a new module with the share of the snapshot proportional to capacity / totalCapacity, clamped to capacity.
+         * @param subtract whether to remove the share from the network, so items are not duplicated.
+         * */
+        protected ItemModule takeShare(ItemModule network, ItemModule snapshot, int capacity, int totalCapacity, boolean subtract){
+            ItemModule out = new ItemModule();
+            if(totalCapacity <= 0) return out;
+
+            for(Item item : content.items()){
+                int amount = Math.min(capacity, (int)(snapshot.get(item) * (float)capacity / totalCapacity));
+                out.set(item, amount);
+                if(subtract){
+                    network.remove(item, amount);
+                }
+            }
+            return out;
         }
 
         /** Removes this core from its team's network and updates the remaining cores. */
