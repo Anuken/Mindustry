@@ -28,6 +28,7 @@ import static mindustry.Vars.*;
 
 public class ArcNetProvider implements NetProvider{
     public static final int clientReadBufferSize = 25_000;
+    private static final int maxDiscoveryResponses = 5;
 
     final Client client;
     final Prov<DatagramPacket> packetSupplier = () -> new DatagramPacket(new byte[512], 512);
@@ -42,6 +43,9 @@ public class ArcNetProvider implements NetProvider{
 
     private volatile int playerLimitCache, packetSpamLimit;
     private Ratekeeper clientUdpErrorRate = new Ratekeeper();
+    /** Discovery requests per address in the current second. Responses are much larger than requests, and UDP addresses can be spoofed. */
+    private final ObjectIntMap<InetAddress> discoveryRequests = new ObjectIntMap<>();
+    private long lastDiscoveryReset;
 
     public ArcNetProvider(){
         ArcNet.errorHandler = e -> {
@@ -113,6 +117,17 @@ public class ArcNetProvider implements NetProvider{
         server = new Server(clientReadBufferSize + 16_000, 16384, new PacketSerializer());
         server.setMulticast(multicastGroup, multicastPort);
         server.setDiscoveryHandler((address, handler) -> {
+            //this is called from both the server and multicast threads
+            synchronized(discoveryRequests){
+                long time = Time.millis();
+                if(time - lastDiscoveryReset > 1000){
+                    discoveryRequests.clear(64);
+                    lastDiscoveryReset = time;
+                }
+                //limit responses per address
+                if(discoveryRequests.increment(address) >= maxDiscoveryResponses) return;
+            }
+
             ByteBuffer buffer = NetworkIO.writeServerData();
             int length = buffer.position();
             buffer.position(0);

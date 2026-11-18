@@ -617,6 +617,11 @@ public class DataPatcher{
                 Class<?> actualType = object.getClass();
                 if(actualType.isAnonymousClass()) actualType = actualType.getSuperclass();
 
+                if(!ContentParser.canParse(actualType)){
+                    warn("'@' cannot be edited.", actualType.getName());
+                    return;
+                }
+
                 var fields = parser.getJson().getFields(actualType);
                 var fdata = fields.get(field);
                 var fobj = object;
@@ -772,6 +777,11 @@ public class DataPatcher{
             Class<?> actualType = object.getClass();
             if(actualType.isAnonymousClass()) actualType = actualType.getSuperclass();
 
+            if(!ContentParser.canParse(actualType)){
+                warn("'@' cannot be edited.", actualType.getName());
+                return null;
+            }
+
             var fields = parser.getJson().getFields(actualType);
             var fdata = fields.get(field);
             if(fdata != null){
@@ -786,7 +796,7 @@ public class DataPatcher{
     }
 
     boolean checkField(Field field){
-        if(field.isAnnotationPresent(NoPatch.class) || field.getDeclaringClass().isAnnotationPresent(NoPatch.class)){
+        if(field.isAnnotationPresent(NoPatch.class) || field.getDeclaringClass().isAnnotationPresent(NoPatch.class) || !ContentParser.canParse(field)){
             warn("Field '@' cannot be edited.", field);
             return true;
         }

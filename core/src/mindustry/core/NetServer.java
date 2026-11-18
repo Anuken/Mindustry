@@ -37,7 +37,7 @@ import static mindustry.Vars.*;
 
 public class NetServer implements ApplicationListener{
     /** note that snapshots are compressed, so the max snapshot size here is above the typical UDP safe limit */
-    private static final int maxSnapshotSize = 800;
+    private static final int maxSnapshotSize = 800, maxRawNameLength = 256;
     private static final Timekeeper
         blockSyncTime = Timekeeper.ofSeconds(6f),
         healthSyncTime = Timekeeper.ofSeconds(0.5f),
@@ -186,10 +186,13 @@ public class NetServer implements ApplicationListener{
             con.hasBegunConnecting = true;
             con.mobile = packet.mobile;
 
-            if(packet.uuid == null || packet.usid == null){
+            if(packet.uuid == null || packet.usid == null || packet.name == null){
                 con.kick(KickReason.idInUse);
                 return;
             }
+
+            //names end up much shorter anyway; very long names only make name processing slower
+            if(packet.name.length() > maxRawNameLength) packet.name = packet.name.substring(0, maxRawNameLength);
 
             //there's no reason to tell users that their name is inappropriate, as they may try to bypass it
             if(admins.isIDBanned(uuid) || admins.isNameBanned(packet.name)){
@@ -1259,6 +1262,7 @@ public class NetServer implements ApplicationListener{
     }
 
     public String fixName(String name){
+        if(name.length() > maxRawNameLength) name = name.substring(0, maxRawNameLength);
         name = name.trim().replace("\n", "").replace("\t", "");
         if(name.equals("[") || name.equals("]")){
             return "";

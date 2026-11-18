@@ -48,15 +48,15 @@ import static arc.Core.*;
 import static mindustry.Vars.*;
 
 public abstract class InputHandler implements InputProcessor, GestureListener{
-    //not sure where else to put this - maps unique commands based on position to a list of units that will be turned into a unit group
-    static ObjectMap<Vec2, Seq<Unit>> queuedCommands = new ObjectMap<>();
+    //not sure where else to put this - maps players to the units of their current command batch, which will be turned into a unit group
+    static ObjectMap<Player, QueuedCommand> queuedCommands = new ObjectMap<>();
 
     /** Used for dropping items. */
     final static float playerSelectRange = mobile ? 17f : 11f;
     final static float unitSelectRadScl = 1f;
     final static Seq<UnitStance> stancesOut = new Seq<>();
     final static IntSeq removed = new IntSeq();
-    final static IntSet intSet = new IntSet();
+    final static IntSet intSet = new IntSet(), removedPlans = new IntSet();
     /** Maximum line length. */
     final static int maxLength = 100;
     final static Rect r1 = new Rect(), r2 = new Rect();
@@ -266,18 +266,16 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
 
         if(player == null) return;
 
+        removedPlans.clear();
+        removedPlans.addAll(positions);
+
         var it = player.team().data().plans.iterator();
-        //O(n^2) search here; no way around it
-        outer:
         while(it.hasNext()){
             var plan = it.next();
 
-            for(int pos : positions){
-                if(plan.x == Point2.x(pos) && plan.y == Point2.y(pos)){
-                    plan.removed = true;
-                    it.remove();
-                    continue outer;
-                }
+            if(removedPlans.contains(Point2.pack(plan.x, plan.y))){
+                plan.removed = true;
+                it.remove();
             }
         }
     }
@@ -318,7 +316,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
 
         Teamc teamTarget = buildTarget == null ? unitTarget : buildTarget;
         Vec2 targetAsVec = new Vec2().set(teamTarget != null ? teamTarget : posTarget);
-        Seq<Unit> toAdd = queuedCommands.get(targetAsVec, Seq::new);
+        Seq<Unit> toAdd = queuedCommand(player, targetAsVec).units;
         boolean anyCommandedTarget = false;
 
         if(unitTarget != null || buildTarget != null){
@@ -370,7 +368,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         if(finalBatch){
             //each physics layer has its own group
             UnitGroup[] groups = new UnitGroup[PhysicsProcess.layers];
-            var units = queuedCommands.remove(targetAsVec);
+            var units = queuedCommands.remove(player).units;
 
             for(Unit unit : units){
                 if(unit.controller() instanceof CommandAI ai){
@@ -405,6 +403,30 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
                 Fx.moveCommand.at(posTarget);
             }
         }
+    }
+
+    /** @return the command batch of this player, which is restarted if the target changed. */
+    static QueuedCommand queuedCommand(Player player, Vec2 target){
+        QueuedCommand queued = queuedCommands.get(player);
+        if(queued == null){
+            //batches of players that left without sending a final batch are never completed
+            var it = queuedCommands.iterator();
+            while(it.hasNext()){
+                if(!it.next().key.isAdded()) it.remove();
+            }
+            queuedCommands.put(player, queued = new QueuedCommand());
+        }
+
+        if(!queued.target.equals(target)){
+            queued.target.set(target);
+            queued.units.clear();
+        }
+        return queued;
+    }
+
+    static class QueuedCommand{
+        final Vec2 target = new Vec2();
+        final Seq<Unit> units = new Seq<>();
     }
 
     @Remote(called = Loc.server, targets = Loc.both, forward = true)

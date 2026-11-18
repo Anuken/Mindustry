@@ -56,6 +56,11 @@ import static mindustry.Vars.*;
 @SuppressWarnings("unchecked")
 public class ContentParser{
     private static final boolean ignoreUnknownFields = true;
+    /** Packages of classes that JSON can create and edit. */
+    private static final String[] parseablePackages = {
+        "mindustry.ai.", "mindustry.content.", "mindustry.ctype.", "mindustry.entities.", "mindustry.game.", "mindustry.gen.", "mindustry.graphics.g3d.",
+        "mindustry.maps.", "mindustry.type.", "mindustry.world.", "arc.struct.", "arc.math."
+    };
     private static final ContentType[] typesToSearch = {ContentType.block, ContentType.item, ContentType.unit, ContentType.liquid, ContentType.planet};
     static final ObjectSet<Class<?>> implicitNullable = ObjectSet.with(TextureRegion.class, TextureRegion[].class, TextureRegion[][].class, TextureRegion[][][].class);
 
@@ -420,6 +425,8 @@ public class ContentParser{
 
         @Override
         protected Object newInstance(Class type){
+            if(type != UnitReq.class && !canParse(type)) throw new IllegalArgumentException("Objects of type '" + type.getName() + "' cannot be created from JSON.");
+
             Object o = super.newInstance(type);
             onNewInstance(o, type);
             return o;
@@ -1417,6 +1424,37 @@ public class ContentParser{
                 }
             });
         }
+    }
+
+    /**
+     * @return whether JSON (mods and data patches) may create or edit objects of this type.
+     * This is the case for game data classes, plain value types, and anything that extends them; lambdas can capture arbitrary objects, so they are never allowed.
+     */
+    public static boolean canParse(Class<?> type){
+        while(type.isArray()) type = type.getComponentType();
+        if(type.isPrimitive() || type.isEnum() || type == String.class || type == Object.class || Reflect.isWrapper(type)) return true;
+        if(type.isSynthetic() || type.getName().contains("$$Lambda")) return false;
+
+        for(Class<?> c = type; c != null; c = c.getSuperclass()){
+            if(isParseableClass(c)) return true;
+        }
+        return false;
+    }
+
+    /** @return whether JSON may edit this field. Fields inherited from classes that cannot be parsed (e.g. java.lang.Thread) are off-limits. */
+    public static boolean canParse(Field field){
+        return isParseableClass(field.getDeclaringClass());
+    }
+
+    private static boolean isParseableClass(Class<?> type){
+        if(type == Color.class) return true;
+        String name = type.getName();
+        for(String pack : parseablePackages){
+            if(name.startsWith(pack)) return true;
+        }
+        //classes of code mods are trusted
+        ClassLoader loader = type.getClassLoader();
+        return loader != null && Vars.mods != null && loader.getParent() == Vars.mods.mainLoader();
     }
 
     /** Tries to resolve a class from the class type map. */

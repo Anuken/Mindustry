@@ -21,6 +21,8 @@ import static mindustry.Vars.*;
 import static mindustry.game.EventType.*;
 
 public class Administration{
+    private static final int maxNameHistory = 100;
+
     /** All player info. Maps UUIDs to info. This persists throughout restarts. Do not modify directly. */
     public ObjectMap<String, PlayerInfo> playerInfo = new ObjectMap<>();
     public Seq<String> bannedIPs = new Seq<>();
@@ -210,7 +212,11 @@ public class Administration{
         info.lastName = name;
         info.lastIP = ip;
         info.timesJoined++;
-        if(!info.names.contains(name, false)) info.names.add(name);
+        if(!info.names.contains(name, false)){
+            info.names.add(name);
+            //reconnecting with new names must not grow this forever
+            if(info.names.size > maxNameHistory) info.names.remove(0);
+        }
         if(!info.ips.contains(ip, false)) info.ips.add(ip);
     }
 
