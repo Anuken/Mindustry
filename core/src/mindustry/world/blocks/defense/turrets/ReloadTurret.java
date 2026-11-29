@@ -1,6 +1,7 @@
 package mindustry.world.blocks.defense.turrets;
 
 import arc.math.*;
+import arc.util.*;
 import mindustry.world.consumers.*;
 import mindustry.world.meta.*;
 
@@ -27,15 +28,25 @@ public class ReloadTurret extends BaseTurret{
 
         protected void updateCooling(){
             if(coolant != null && coolant.efficiency(this) > 0 && efficiency > 0){
-                float capacity = coolant instanceof ConsumeLiquidFilter filter ? filter.getConsumed(this).heatCapacity : (coolant.consumes(liquids.current()) ? liquids.current().heatCapacity : 0.4f);
-                float amount = coolant.amount * coolant.efficiency(this);
                 coolant.update(this);
-                reloadCounter += amount * edelta() * capacity * coolantMultiplier * ammoReloadMultiplier();
+                reloadCounter += reloadMultiplier() * Time.delta;
 
-                if(Mathf.chance(0.06 * amount)){
+                if(Mathf.chance(0.06 * coolant.amount * coolant.efficiency(this))){
                     coolEffect.at(x + Mathf.range(size * tilesize / 2f), y + Mathf.range(size * tilesize / 2f));
                 }
             }
+        }
+
+        protected float reloadMultiplier(){
+            if(efficiency <= 0) return 0;
+
+            float amount = 1f;
+            if(coolant != null && coolant.efficiency(this) > 0){
+                amount = (coolant instanceof ConsumeLiquidFilter filter ?
+                    filter.getConsumed(this).heatCapacity : (coolant.consumes(liquids.current()) ? liquids.current().heatCapacity : 0.4f))
+                    * coolant.amount * coolant.efficiency(this) * coolantMultiplier;
+            }
+            return amount * ammoReloadMultiplier() * efficiency * timeScale;
         }
 
         protected float ammoReloadMultiplier(){

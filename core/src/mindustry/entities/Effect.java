@@ -29,9 +29,11 @@ public class Effect{
 
     public Cons<EffectContainer> renderer = e -> {};
     public float lifetime = 50f;
+    /** Multiplier on lifetime. */
+    public float scaledLife = 1f;
     /** Clip size. */
     public float clip;
-    /** Time delay before the effect starts */
+    /** Time delay before the effect starts. */
     public float startDelay;
     /** Amount added to rotation */
     public float baseRotation;
@@ -164,7 +166,7 @@ public class Effect{
         entity.effect = this;
         entity.rotation = baseRotation + rotation;
         entity.data = data;
-        entity.lifetime = lifetime;
+        entity.lifetime = lifetime * scaledLife;
         entity.set(x, y);
         entity.color.set(color);
         if(followParent && data instanceof Posc p){
