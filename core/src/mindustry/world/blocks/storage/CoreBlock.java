@@ -81,6 +81,9 @@ public class CoreBlock extends StorageBlock{
         canOverdrive = false;
         commandable = true;
         envEnabled |= Env.space;
+        drawCached = false;
+        drawDynamic = true;
+        allowedInPayloads = false;
 
         //support everything
         replaceable = false;
@@ -169,7 +172,8 @@ public class CoreBlock extends StorageBlock{
 
     @Override
     public boolean canBreak(Tile tile){
-        return state.isEditor();
+        //always keep at least 1 core to not lose the save
+        return state.isEditor() || (state.rules.coreBuildAndConfig && tile.block() instanceof CoreBlock && state.teams.cores(tile.team()).size > 1);
     }
 
     @Override
@@ -181,8 +185,8 @@ public class CoreBlock extends StorageBlock{
     @Override
     public boolean canPlaceOn(Tile tile, Team team, int rotation){
         if(tile == null) return false;
-        //in the editor, you can place them anywhere for convenience
-        if(state.isEditor()) return true;
+        //in the editor or with gamerule, you can place them anywhere for convenience
+        if(state.isEditor() || state.rules.coreBuildAndConfig) return true;
 
         CoreBuild core = team.core();
 
@@ -279,6 +283,60 @@ public class CoreBlock extends StorageBlock{
         @Override
         public boolean canUnload(){
             return block.unloadable && state.rules.allowCoreUnloaders;
+        }
+
+        @Override
+        public void buildConfiguration(Table table){
+            if(!state.rules.coreBuildAndConfig || (team == state.rules.defaultTeam && team.cores().size == 1)){
+                deselect();
+                return;
+            }
+
+            ButtonGroup<ImageButton> group = new ButtonGroup<>();
+            group.setMinCheckCount(0);
+            Table cont = new Table();
+            cont.defaults().size(32f);
+
+            int i = 0;
+            for(Team team : Team.baseTeams){
+                ImageButton button = cont.button(Tex.whiteui, Styles.clearTogglei, 24f, () -> {
+                }).group(group).get();
+                button.changed(() -> {
+                    if(button.isChecked()){
+                        configure(team.id);
+                    }
+                });
+                button.getStyle().imageUpColor = team.color;
+                button.update(() -> button.setChecked(this.team == team));
+
+                if(i++ % 3 == 2){
+                    cont.row();
+                }
+            }
+
+            ScrollPane pane = new ScrollPane(cont, Styles.smallPane);
+            pane.setScrollingDisabled(true, false);
+            pane.setOverscroll(false, false);
+            table.add(pane).maxHeight(Scl.scl(40f * 2f)).left();
+            table.row();
+        }
+
+        @Override
+        public void configured(@Nullable Unit builder, @Nullable Object value){
+            super.configured(builder, value);
+            if(!state.rules.coreBuildAndConfig || !(value instanceof Integer)) return;
+
+            Team next = Team.get((int)value);
+            if(builder != null && builder.isPlayer()){
+                builder.team(next);
+                builder.getPlayer().team(next);
+            }
+            changeTeam(next);
+        }
+
+        @Override
+        public boolean shouldHideConfigure(Player player){
+            return !state.rules.coreBuildAndConfig;
         }
 
         @Override
@@ -530,17 +588,40 @@ public class CoreBlock extends StorageBlock{
         @Override
         public void created(){
             super.created();
+            block.configurable = state.rules.coreBuildAndConfig;
 
             Events.fire(new CoreChangeEvent(this));
         }
 
         @Override
-        public void changeTeam(Team next){
+        public void changeTeam(Team next, boolean updatePower){
             if(this.team == next) return;
 
-            onRemoved();
+            ItemModule network = items, snapshot = items.copy();
+            int totalCapacity = storageCapacity;
 
-            super.changeTeam(next);
+            //the old team keeps the linked storage, each with its share of the items
+            detachStorage(snapshot, totalCapacity, true);
+
+            //if other cores remain, the network stays with them and this core only takes its own share
+            if(sharesItems()){
+                items = new ItemModule();
+                for(Item item : content.items()){
+                    int amount = Math.min(itemCapacity, (int)(snapshot.get(item) * (float)itemCapacity / totalCapacity));
+                    items.set(item, amount);
+                    network.remove(item, amount);
+                }
+            }
+
+            unregister();
+
+            //merge into the new team's network, if it has one; capacity is clamped once this core joins it in onProximityUpdate
+            CoreBuild existing = state.teams.cores(next).find(c -> c != this);
+            if(existing != null && existing.items != items){
+                existing.items.add(items);
+            }
+
+            super.changeTeam(next, updatePower);
 
             onProximityUpdate();
 
@@ -550,7 +631,14 @@ public class CoreBlock extends StorageBlock{
         @Override
         public double sense(LAccess sensor){
             if(sensor == LAccess.itemCapacity) return storageCapacity;
+            if(sensor == LAccess.maxUnits) return Units.getCap(team);
             return super.sense(sensor);
+        }
+
+        @Override
+        public double sense(Content content){
+            if(content instanceof UnitType type) return team.data().countType(type);
+            return super.sense(content);
         }
 
         @Override
@@ -582,6 +670,7 @@ public class CoreBlock extends StorageBlock{
 
         @Override
         public void updateTile(){
+            block.configurable = state.rules.coreBuildAndConfig;
             iframes -= Time.delta;
             thrusterTime -= Time.delta/90f;
         }
@@ -608,12 +697,6 @@ public class CoreBlock extends StorageBlock{
 
                 landParticleTimer = 0f;
             }
-        }
-
-        @Override
-        public boolean canPickup(){
-            //cores can never be picked up
-            return false;
         }
 
         @Override
@@ -651,7 +734,7 @@ public class CoreBlock extends StorageBlock{
         public void playDestroySound(){
             if(team.data().cores.size <= 1 && player != null && player.team() == team && state.rules.canGameOver){
                 //play at full volume when doing a game over
-                block.destroySound.play(block.destroySoundVolume, Mathf.random(block.destroyPitchMin, block.destroyPitchMax), 0f);
+                block.destroySound.play(block.destroySoundVolume * Core.audio.sfxVolume, Mathf.random(block.destroyPitchMin, block.destroyPitchMax), 0f);
             }else{
                 super.playDestroySound();
             }
@@ -705,6 +788,10 @@ public class CoreBlock extends StorageBlock{
 
             storageCapacity = itemCapacity + proximity.sum(e -> owns(e) ? e.block.itemCapacity : 0);
             proximity.each(this::owns, t -> {
+                //storage joining the network brings its items with it; when loading, its saved items are a copy of the network
+                if(t.items != items && t.items != null && !world.isGenerating()){
+                    items.add(t.items);
+                }
                 t.items = items;
                 ((StorageBuild)t).linkedCore = this;
             });
@@ -783,7 +870,8 @@ public class CoreBlock extends StorageBlock{
 
         @Override
         public void damage(float amount){
-            if(player != null && team == player.team()){
+            if(player != null && team == player.team() && control != null){
+                Vars.control.lastDamagedCore = this;
                 Events.fire(Trigger.teamCoreDamage);
             }
             super.damage(amount);
@@ -791,17 +879,42 @@ public class CoreBlock extends StorageBlock{
 
         @Override
         public void onRemoved(){
-            int totalCapacity = proximity.sum(e -> e.items != null && e.items == items ? e.block.itemCapacity : 0);
+            //with other cores remaining, the network outlives this core, so detached storage takes its items out of it.
+            //otherwise, the items would be lost along with the core, so they are split among the storage
+            boolean shared = sharesItems();
+            detachStorage(items.copy(), shared ? storageCapacity : proximity.sum(e -> owns(e) && e.items == items ? e.block.itemCapacity : 0), shared);
+            unregister();
+        }
 
-            proximity.each(e -> owns(e) && e.items == items && owns(e), t -> {
+        /** @return whether another core of this team uses the same item module. */
+        public boolean sharesItems(){
+            return team.cores().contains(c -> c != this && c.items == items);
+        }
+
+        /**
+         * Unlinks all storage linked to this core. Each one gets its share of the snapshot, proportional to its capacity.
+         * @param subtract whether to remove each share from the network, so items are not duplicated.
+         * */
+        protected void detachStorage(ItemModule snapshot, int totalCapacity, boolean subtract){
+            if(totalCapacity <= 0) return;
+            ItemModule network = items;
+
+            proximity.each(e -> owns(e) && e.items == network, t -> {
                 StorageBuild ent = (StorageBuild)t;
                 ent.linkedCore = null;
                 ent.items = new ItemModule();
                 for(Item item : content.items()){
-                    ent.items.set(item, (int)Math.min(ent.block.itemCapacity, items.get(item) * (float)ent.block.itemCapacity / totalCapacity));
+                    int amount = (int)Math.min(ent.block.itemCapacity, snapshot.get(item) * (float)ent.block.itemCapacity / totalCapacity);
+                    ent.items.set(item, amount);
+                    if(subtract){
+                        network.remove(item, amount);
+                    }
                 }
             });
+        }
 
+        /** Removes this core from its team's network and updates the remaining cores. */
+        protected void unregister(){
             state.teams.unregisterCore(this);
 
             for(CoreBuild other : state.teams.cores(team)){

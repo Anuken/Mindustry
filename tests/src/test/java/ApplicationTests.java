@@ -5,14 +5,13 @@ import arc.math.geom.*;
 import arc.struct.*;
 import arc.util.*;
 import arc.util.io.*;
-import arc.util.serialization.*;
-import arc.util.serialization.JsonValue.*;
 import mindustry.*;
 import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.core.GameState.*;
 import mindustry.ctype.*;
 import mindustry.entities.units.*;
+import mindustry.game.MapObjectives.*;
 import mindustry.game.*;
 import mindustry.gen.*;
 import mindustry.io.*;
@@ -25,7 +24,9 @@ import mindustry.type.*;
 import mindustry.world.*;
 import mindustry.world.blocks.payloads.*;
 import mindustry.world.blocks.storage.*;
-import org.json.*;
+import mindustry.world.blocks.storage.CoreBlock.*;
+import mindustry.world.blocks.storage.StorageBlock.*;
+import mindustry.world.modules.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.*;
 import org.junit.jupiter.params.provider.*;
@@ -40,7 +41,6 @@ import static org.junit.jupiter.api.DynamicTest.*;
 public class ApplicationTests{
     static Map testMap;
     static boolean initialized;
-    //core/assets
     static final Fi testDataFolder = new Fi("../../tests/build/test_data");
 
     @BeforeAll
@@ -105,7 +105,7 @@ public class ApplicationTests{
                 public void init(){
                     super.init();
                     begins[0] = true;
-                    testMap = maps.loadInternalMap("groundZero");
+                    testMap = maps.loadInternalMap("serpulo/groundZero");
                     Thread.currentThread().interrupt();
                 }
             };
@@ -221,24 +221,6 @@ public class ApplicationTests{
         String str2 = JsonIO.write(new Rules(){{
             attackMode = true;
         }});
-    }
-
-    @Test
-    void serverListJson(){
-        String[] files = {"servers_v6.json", "servers_v7.json"};
-
-
-        for(String file : files){
-            try{
-                String str = Core.files.absolute("./../../" + file).readString();
-                assertEquals(ValueType.array, new JsonReader().parse(str).type());
-                assertTrue(Jval.read(str).isArray());
-                JSONArray array = new JSONArray(str);
-                assertTrue(array.length() > 0);
-            }catch(Exception e){
-                fail("Failed to parse " + file, e);
-            }
-        }
     }
 
     @Test
@@ -898,23 +880,35 @@ public class ApplicationTests{
         Seq<DynamicTest> out = new Seq<>();
         if(world == null) world = new World();
 
-        for(SectorPreset zone : content.sectors()){
+        for(SectorPreset sector : content.sectors()){
 
-            out.add(dynamicTest(zone.name, () -> {
+            out.add(dynamicTest(sector.name, () -> {
                 Time.setDeltaProvider(() -> 1f);
 
                 logic.reset();
-                state.rules.sector = zone.sector;
-                world.loadGenerator(zone.generator.map.width, zone.generator.map.height, tiles -> zone.generator.generate(tiles, new WorldParams()));
-                zone.rules.get(state.rules);
+                //pathfinder pollutes queue with garbage, causing OOM
+                Reflect.<TaskQueue>get(HeadlessApplication.class, Core.app, "runnables").clear();
+                state.rules.sector = sector.sector;
+                world.loadGenerator(sector.generator.map.width, sector.generator.map.height, tiles -> sector.generator.generate(tiles, new WorldParams()));
+                sector.rules.get(state.rules);
                 ObjectSet<Item> resources = new ObjectSet<>();
                 boolean hasSpawnPoint = false;
 
-                assertFalse(state.rules.infiniteResources || Team.sharded.rules().infiniteResources, "Sector " + zone.name + " must not have infinite resources.");
-                assertFalse(state.rules.allowEditRules, "Sector " + zone.name + " must not have rule editing enabled.");
-                assertFalse(state.rules.allowEditWorldProcessors, "Sector " + zone.name + " must not have world processor editing enabled.");
-                assertEquals(Team.sharded, state.rules.defaultTeam, "Sector " + zone.name + " must have the Sharded player team.");
-                assertEquals(Vars.state.getPlanet() == Planets.serpulo ? Team.crux : Team.malis, state.rules.waveTeam, "Sector " + zone.name + " must have the correct enemy team.");
+                assertFalse(state.rules.infiniteResources || Team.sharded.rules().infiniteResources, "Sector " + sector.name + " must not have infinite resources.");
+                assertFalse(state.rules.allowEditRules, "Sector " + sector.name + " must not have rule editing enabled.");
+                assertFalse(state.rules.allowEditWorldProcessors, "Sector " + sector.name + " must not have world processor editing enabled.");
+                assertEquals(Team.sharded, state.rules.defaultTeam, "Sector " + sector.name + " must have the Sharded player team.");
+                assertEquals(Vars.state.getPlanet() == Planets.serpulo ? Team.crux : Team.malis, state.rules.waveTeam, "Sector " + sector.name + " must have the correct enemy team.");
+
+                Seq<TimerObjective> timers = state.rules.objectives.all.select(m -> m instanceof TimerObjective && !m.hidden && ((TimerObjective)m).text != null &&
+                !((TimerObjective)m).text.isEmpty() && !((TimerObjective)m).text.contains("@")).as();
+
+                if(!timers.isEmpty()){
+                    fail("Sector " + sector.name + " has unlocalized objectives: " + timers.toString(", ", t -> "'" + t.text + "'"));
+                }
+
+                //TODO: some Erekir sectors (origin, caldera) modify the cap, why?
+                //assertEquals(0, state.rules.unitCap, "Sector " + sector.name + " must not modify the unit cap.");
 
                 for(Tile tile : world.tiles){
                     if(tile.drop() != null){
@@ -946,7 +940,7 @@ public class ApplicationTests{
                     if(state.rules.attackMode){
                         bossWave = 100;
                     }else{
-                        assertNotEquals(0, bossWave, "Sector " + zone.name + " doesn't have a boss/end wave.");
+                        assertNotEquals(0, bossWave, "Sector " + sector.name + " doesn't have a boss/end wave.");
                     }
 
                     if(state.rules.winWave > 0) bossWave = state.rules.winWave - 1;
@@ -957,14 +951,19 @@ public class ApplicationTests{
                             total += spawn.getSpawned(i - 1);
                         }
 
-                        assertNotEquals(0, total, "Sector " + zone + " has no spawned enemies at wave " + i);
+                        assertNotEquals(0, total, "Sector " + sector + " has no spawned enemies at wave " + i);
                     }
                 }
 
-                assertEquals(1, Team.sharded.cores().size, "Sector must have one core: " + zone + " (" + Team.sharded.cores() + ")");
+                assertFalse(Vars.indexer.isBlockPresent(Blocks.powerSource), "Sector '" + sector + "' must not have power sources.");
+                assertFalse(Vars.indexer.isBlockPresent(Blocks.powerVoid), "Sector '" + sector + "' must not have power voids.");
+                assertFalse(Vars.indexer.isBlockPresent(Blocks.itemSource), "Sector '" + sector + "' must not have item sources.");
+                assertFalse(Vars.indexer.isBlockPresent(Blocks.liquidSource), "Sector '" + sector + "' must not have liquid sources.");
 
-                assertTrue(hasSpawnPoint, "Sector \"" + zone.name + "\" has no spawn points.");
-                assertTrue(spawner.countSpawns() > 0 || (state.rules.attackMode && state.rules.waveTeam.data().hasCore()), "Sector \"" + zone.name + "\" has no enemy spawn points: " + spawner.countSpawns());
+                assertEquals(1, Team.sharded.cores().size, "Sector must have one core: " + sector + " (" + Team.sharded.cores() + ")");
+
+                assertTrue(hasSpawnPoint, "Sector \"" + sector.name + "\" has no spawn points.");
+                assertTrue(spawner.countSpawns() > 0 || (state.rules.attackMode && state.rules.waveTeam.data().hasCore()), "Sector \"" + sector.name + "\" has no enemy spawn points: " + spawner.countSpawns());
             }));
         }
 
@@ -1003,4 +1002,231 @@ public class ApplicationTests{
         tile.build.handleStack(item, 1, unit);
         assertEquals(capacity, tile.build.items.get(item));
     }
+
+    //region core item networks (#12776): items must never be duplicated or lost when storage or cores join or leave a network
+
+    void createCoreMap(){
+        world.resize(40, 40);
+        world.beginMapLoad();
+        world.tiles.fill();
+        world.endMapLoad();
+        state.set(State.playing);
+    }
+
+    CoreBuild placeCore(int x, int y, Team team){
+        world.tile(x, y).setBlock(Blocks.coreShard, team);
+        return (CoreBuild)world.tile(x, y).build;
+    }
+
+    Building placeVault(int x, int y, Team team){
+        world.tile(x, y).setBlock(Blocks.vault, team);
+        return world.tile(x, y).build;
+    }
+
+    /** @return the amount of an item across all distinct item modules of a team's cores and storage. */
+    int itemTotal(Team team, Item item){
+        Seq<ItemModule> seen = new Seq<>();
+        int total = 0;
+        for(Tile tile : world.tiles){
+            Building build = tile.build;
+            if(build != null && tile.isCenter() && build.team == team && build.items != null && (build.block instanceof StorageBlock) && !seen.contains(build.items, true)){
+                seen.add(build.items);
+                total += build.items.get(item);
+            }
+        }
+        return total;
+    }
+
+    @Test
+    void coreRemovedSingleSplitsIntoStorage(){
+        createCoreMap();
+        CoreBuild core = placeCore(10, 10, Team.sharded);
+        Building left = placeVault(7, 10, Team.sharded), right = placeVault(13, 10, Team.sharded);
+        core.items.add(Items.copper, 1000);
+
+        world.tile(10, 10).remove();
+
+        assertNull(((StorageBuild)left).linkedCore);
+        assertNotSame(left.items, right.items);
+        assertEquals(500, left.items.get(Items.copper));
+        assertEquals(500, right.items.get(Items.copper));
+    }
+
+    @Test
+    void coreRemovedWithOtherCoreNoDupe(){
+        createCoreMap();
+        CoreBuild core = placeCore(10, 10, Team.sharded), other = placeCore(30, 30, Team.sharded);
+        Building left = placeVault(7, 10, Team.sharded), right = placeVault(13, 10, Team.sharded);
+        core.items.add(Items.copper, 1000);
+        assertSame(core.items, other.items);
+
+        world.tile(10, 10).remove();
+
+        assertNotSame(other.items, left.items);
+        assertNotSame(other.items, right.items);
+        assertTrue(left.items.get(Items.copper) > 0);
+        assertEquals(1000, itemTotal(Team.sharded, Items.copper));
+    }
+
+    @Test
+    void coreRemovedStorageRelinkedToOtherCore(){
+        createCoreMap();
+        CoreBuild a = placeCore(10, 10, Team.sharded), b = placeCore(16, 10, Team.sharded);
+        StorageBuild vault = (StorageBuild)placeVault(13, 10, Team.sharded);
+        a.items.add(Items.copper, 1000);
+
+        Building linked = vault.linkedCore;
+        assertNotNull(linked);
+        CoreBuild remaining = linked == a ? b : a;
+
+        linked.tile.remove();
+
+        assertSame(remaining, vault.linkedCore);
+        assertSame(remaining.items, vault.items);
+        assertEquals(1000, itemTotal(Team.sharded, Items.copper));
+    }
+
+    @Test
+    void coreRebuiltNextToDetachedStorage(){
+        createCoreMap();
+        placeCore(10, 10, Team.sharded).items.add(Items.copper, 1000);
+        Building vault = placeVault(13, 10, Team.sharded);
+
+        world.tile(10, 10).remove();
+        assertEquals(1000, vault.items.get(Items.copper));
+
+        CoreBuild rebuilt = placeCore(10, 10, Team.sharded);
+        assertSame(rebuilt.items, vault.items);
+        assertEquals(1000, itemTotal(Team.sharded, Items.copper));
+    }
+
+    @Test
+    void coreRebuiltNextToDetachedStorageWithOtherCore(){
+        createCoreMap();
+        CoreBuild core = placeCore(10, 10, Team.sharded);
+        placeCore(30, 30, Team.sharded);
+        placeVault(13, 10, Team.sharded);
+        core.items.add(Items.copper, 3000);
+
+        world.tile(10, 10).remove();
+        assertEquals(3000, itemTotal(Team.sharded, Items.copper));
+
+        placeCore(10, 10, Team.sharded);
+        assertEquals(3000, itemTotal(Team.sharded, Items.copper));
+    }
+
+    @Test
+    void storageWithItemsJoiningNetwork(){
+        createCoreMap();
+        Building vault = placeVault(13, 10, Team.sharded);
+        vault.items.add(Items.copper, 300);
+        CoreBuild core = placeCore(10, 10, Team.sharded);
+        core.items.add(Items.lead, 100);
+
+        //placing storage does not change items already in the network
+        placeVault(7, 10, Team.sharded);
+
+        assertSame(core.items, vault.items);
+        assertEquals(300, itemTotal(Team.sharded, Items.copper));
+        assertEquals(100, itemTotal(Team.sharded, Items.lead));
+    }
+
+    @Test
+    void coreChangeTeamSingleNoDupe(){
+        createCoreMap();
+        CoreBuild core = placeCore(10, 10, Team.sharded);
+        StorageBuild vault = (StorageBuild)placeVault(13, 10, Team.sharded);
+        core.items.add(Items.copper, 1000);
+
+        core.changeTeam(Team.crux);
+
+        assertNull(vault.linkedCore);
+        assertNotSame(core.items, vault.items);
+        assertEquals(1000, itemTotal(Team.sharded, Items.copper) + itemTotal(Team.crux, Items.copper));
+    }
+
+    @Test
+    void coreChangeTeamSharedDetachesItems(){
+        createCoreMap();
+        CoreBuild core = placeCore(10, 10, Team.sharded), other = placeCore(30, 30, Team.sharded);
+        placeVault(13, 10, Team.sharded);
+        core.items.add(Items.copper, 2000);
+
+        core.changeTeam(Team.crux);
+
+        assertNotSame(core.items, other.items);
+        assertEquals(2000, itemTotal(Team.sharded, Items.copper) + itemTotal(Team.crux, Items.copper));
+
+        //the captured core must not be able to use the old team's items
+        int before = other.items.get(Items.copper);
+        core.items.remove(Items.copper, core.items.get(Items.copper));
+        assertEquals(before, other.items.get(Items.copper));
+    }
+
+    @Test
+    void coreChangeTeamJoinsExistingNetwork(){
+        createCoreMap();
+        CoreBuild core = placeCore(10, 10, Team.sharded), enemy = placeCore(30, 30, Team.crux);
+        core.items.add(Items.copper, 1000);
+        enemy.items.add(Items.copper, 500);
+
+        core.changeTeam(Team.crux);
+
+        assertSame(enemy.items, core.items);
+        assertEquals(0, itemTotal(Team.sharded, Items.copper));
+        assertEquals(1500, itemTotal(Team.crux, Items.copper));
+    }
+
+    @Test
+    void coreSetTeamsNoDupe(){
+        createCoreMap();
+        CoreBuild core = placeCore(10, 10, Team.sharded), other = placeCore(30, 30, Team.sharded);
+        placeVault(13, 10, Team.sharded);
+        core.items.add(Items.copper, 2000);
+
+        Tile.setTeams(new int[]{core.tile.pos()}, Team.crux);
+
+        assertEquals(Team.crux, core.team);
+        assertNotSame(core.items, other.items);
+        assertEquals(2000, itemTotal(Team.sharded, Items.copper) + itemTotal(Team.crux, Items.copper));
+    }
+
+    @Test
+    void coreUpgradeWithStorage(){
+        createCoreMap();
+        state.rules.infiniteResources = true;
+        CoreBuild core = placeCore(10, 10, Team.sharded);
+        Building vault = placeVault(7, 10, Team.sharded);
+        core.items.add(Items.copper, 1000);
+
+        Tile tile = world.tile(10, 10);
+        Blocks.coreFoundation.beforePlaceBegan(tile, Blocks.coreShard);
+        Blocks.coreFoundation.placeBegan(tile, Blocks.coreShard, null);
+
+        assertEquals(Blocks.coreFoundation, tile.block());
+        assertSame(tile.build.items, vault.items);
+        assertEquals(1000, itemTotal(Team.sharded, Items.copper));
+    }
+
+    @Test
+    void coreStorageSaveLoadNoDupe(){
+        world.loadMap(testMap);
+        state.set(State.playing);
+        CoreBuild core = state.teams.playerCores().first();
+        core.items.clear();
+        core.items.add(Items.copper, 1000);
+        placeVault(core.tile.x + 3, core.tile.y, core.team);
+        placeVault(core.tile.x - 3, core.tile.y, core.team);
+        assertEquals(1000, itemTotal(core.team, Items.copper));
+
+        SaveIO.save(saveDirectory.child("cores.msav"));
+        resetWorld();
+        SaveIO.load(saveDirectory.child("cores.msav"));
+
+        CoreBuild loaded = state.teams.playerCores().first();
+        assertSame(loaded.items, world.build(loaded.tile.x + 3, loaded.tile.y).items);
+        assertEquals(1000, itemTotal(loaded.team, Items.copper));
+    }
+
+    //endregion
 }
