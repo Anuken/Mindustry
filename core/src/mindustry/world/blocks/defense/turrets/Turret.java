@@ -82,8 +82,8 @@ public class Turret extends ReloadTurret{
     public float minWarmup = 0f;
     /** If true, this turret will accurately target moving targets with respect to shoot.firstShotDelay. */
     public boolean accurateDelay = true;
-    /** Whether shoot.firstShotDelay should be affected (reduced) by timescale */
-    public boolean shotDelayTimescale = true;
+    /** Whether shoot.firstShotDelay should be affected by turret reload speed. */
+    public boolean scaledShotDelay = true;
     /** If false, this turret can't move while charging. */
     public boolean moveWhileCharging = true;
     /** If false, this turret can't reload while charging */
@@ -124,6 +124,8 @@ public class Turret extends ReloadTurret{
     public @Nullable Effect shootEffect;
     /** Optional override for all smoke effects. */
     public @Nullable Effect smokeEffect;
+    /** Whether any bullet or shot effects should be affected by turret reload speed. */
+    public boolean scaledEffectLife = false;
     /** Effect created when ammo is used. Not optional. */
     public Effect ammoUseEffect = Fx.none;
     /** Sound emitted when a single bullet is shot. */
@@ -138,6 +140,8 @@ public class Turret extends ReloadTurret{
     public float loopSoundVolume = 0.5f;
     /** Range for pitch of shoot sound. */
     public float soundPitchMin = 0.9f, soundPitchMax = 1.1f;
+    /** Whether {@link #chargeSound} and {@link #shootSound} pitch should be affected by turret reload speed. */
+    public boolean scaledSoundPitch = false;
     /** Backwards Y offset of ammo eject effect. */
     public float ammoEjectBack = 1f;
     /** Lerp speed of turret warmup. */
@@ -466,7 +470,7 @@ public class Turret extends ReloadTurret{
 
             //when delay is accurate, assume unit has moved by chargeTime already
             if(accurateDelay && !moveWhileCharging && pos instanceof Hitboxc h){
-                offset.set(h.deltaX(), h.deltaY()).scl(shoot.firstShotDelay / (shotDelayTimescale ? delta() : Time.delta));
+                offset.set(h.deltaX(), h.deltaY()).scl(shoot.firstShotDelay / (Time.delta * (scaledShotDelay ? Math.max(1f, reloadMultiplier()) : 1f)));
             }
 
             if(predictTarget && bullet.speed >= 0.01f){
@@ -532,7 +536,7 @@ public class Turret extends ReloadTurret{
                 }
             }
             heat = Mathf.approachDelta(heat, 0, 1 / cooldownTime);
-            charge = charging() ? Mathf.approachDelta(charge, 1, (1 / shoot.firstShotDelay) * (shotDelayTimescale ? timeScale : 1f)) : 0;
+            charge = charging() ? Mathf.approachDelta(charge, 1, (1 / shoot.firstShotDelay) * (scaledShotDelay ? Math.max(1f, reloadMultiplier()) : 1f)) : 0;
 
             unit.tile(this);
             unit.rotation(rotation);
@@ -756,7 +760,8 @@ public class Turret extends ReloadTurret{
             bulletY = y + Angles.trnsy(rotation - 90, shootX, shootY);
 
             if(shoot.firstShotDelay > 0){
-                chargeSound.at(bulletX, bulletY, Mathf.random(soundPitchMin, soundPitchMax));
+                chargeSound.at(bulletX, bulletY, Mathf.random(soundPitchMin, soundPitchMax) * (scaledSoundPitch ? Math.max(1f, reloadMultiplier()) : 1f));
+                if(scaledEffectLife) type.chargeEffect.scaledLife = 1 / Math.max(1f, reloadMultiplier());
                 type.chargeEffect.at(bulletX, bulletY, rotation);
             }
 
@@ -767,7 +772,7 @@ public class Turret extends ReloadTurret{
                 int barrel = barrelCounter;
 
                 if(delay > 0f){
-                    Time.run((shotDelayTimescale ? delay / timeScale : delay), () -> {
+                    Time.run((scaledShotDelay ? delay / Math.max(1f, reloadMultiplier()) : delay), () -> {
                         //hack: make sure the barrel is the same as what it was when the bullet was queued to fire
                         int prev = barrelCounter;
                         barrelCounter = barrel;
@@ -801,9 +806,14 @@ public class Turret extends ReloadTurret{
             //TODO aimX / aimY for multi shot turrets?
             handleBullet(type.create(this, team, bulletX, bulletY, shootAngle, -1f, (1f - velocityRnd) + Mathf.random(velocityRnd) + extraVelocity, lifeScl, null, mover, targetPos.x, targetPos.y), xOffset, yOffset, shootAngle - rotation);
 
-            (shootEffect == null ? type.shootEffect : shootEffect).at(bulletX, bulletY, rotation + angleOffset, type.hitColor);
-            (smokeEffect == null ? type.smokeEffect : smokeEffect).at(bulletX, bulletY, rotation + angleOffset, type.hitColor);
-            (type.shootSound != Sounds.none ? type.shootSound : shootSound).at(bulletX, bulletY, Mathf.random(soundPitchMin, soundPitchMax), shootSoundVolume);
+            Effect bulletShootEffect = shootEffect == null ? type.shootEffect : shootEffect, bulletSmokeEffect = smokeEffect == null ? type.smokeEffect : smokeEffect;
+            if(scaledEffectLife){
+                bulletShootEffect.scaledLife = bulletSmokeEffect.scaledLife = ammoUseEffect.scaledLife = 1 / Math.max(1f, reloadMultiplier());
+            }
+
+            bulletShootEffect.at(bulletX, bulletY, rotation + angleOffset, type.hitColor);
+            bulletSmokeEffect.at(bulletX, bulletY, rotation + angleOffset, type.hitColor);
+            (type.shootSound != Sounds.none ? type.shootSound : shootSound).at(bulletX, bulletY, Mathf.random(soundPitchMin, soundPitchMax) * (scaledSoundPitch ? Math.max(1f, reloadMultiplier()) : 1f), shootSoundVolume);
 
             ammoUseEffect.at(
                 x - Angles.trnsx(rotation, ammoEjectBack),

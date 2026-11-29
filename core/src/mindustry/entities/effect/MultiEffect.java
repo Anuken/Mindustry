@@ -19,6 +19,7 @@ public class MultiEffect extends Effect{
         if(!shouldCreate()) return;
 
         for(var effect : effects){
+            effect.scaledLife = scaledLife;
             effect.create(x, y, rotation, color, data);
         }
     }
