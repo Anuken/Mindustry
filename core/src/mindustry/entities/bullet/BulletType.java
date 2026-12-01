@@ -518,7 +518,7 @@ public class BulletType extends Content implements Cloneable{
                 unit.impulse(Tmp.v3);
             }
 
-            if(Mathf.chance(statusChance)){
+            if((b.id * Mathf.invPHI + unit.id * (1 - Mathf.invPHI)) % 1 < statusChance){
                 unit.apply(status, statusDuration);
             }
 
@@ -607,7 +607,7 @@ public class BulletType extends Content implements Cloneable{
             Damage.damage(b.team, x, y, splashDamageRadius, splashDamage * b.damageMultiplier(), splashDamagePierce, collidesAir, collidesGround, scaledSplashDamage, b, armorMultiplier);
 
             if(status != StatusEffects.none){
-                Damage.status(b.team, x, y, splashDamageRadius, status, statusDuration, collidesAir, collidesGround, statusChance);
+                Damage.status(b, b.team, x, y, splashDamageRadius, status, statusDuration, collidesAir, collidesGround, statusChance);
             }
 
             if(heals()){

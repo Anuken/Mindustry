@@ -130,7 +130,7 @@ public class TractorBeamTurret extends BaseTurret{
                         target.damageContinuousPierce(damage * eff * timeScale * state.rules.blockDamage(team));
                     }
 
-                    if(status != StatusEffects.none && Mathf.chance(statusChance)){
+                    if(status != StatusEffects.none && (this.id * Mathf.invPHI + target.id * (1 - Mathf.invPHI)) % 1 < statusChance){
                         target.apply(status, statusDuration);
                     }
 
