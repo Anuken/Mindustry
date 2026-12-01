@@ -69,6 +69,7 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, QuadTree
     transient int rotation;
     transient String lastAccessed;
     transient float visualLiquid;
+    transient float visualEfficiency = -1f;
 
     /** TODO Each bit corresponds to a team ID. Only 64 are supported. Does not work on servers. */
     transient long visibleFlags;
@@ -1227,11 +1228,33 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, QuadTree
             float brcy = y - (block.size * tilesize / 2f) + (tilesize * multiplier / 2f);
 
             Draw.z(Layer.power + 1);
-            Draw.color(Pal.gray, Lod.alpha2);
-            Fill.square(brcx, brcy, 2.5f * multiplier, 45);
-            Draw.color(status().color, Lod.alpha2);
-            Fill.square(brcx, brcy, 1.5f * multiplier, 45);
-            Draw.color();
+            if(renderer.drawStatus){
+                Draw.color(Pal.gray, Lod.alpha2);
+                Fill.square(brcx, brcy, 2.5f * multiplier, 45);
+                Draw.color(status().color, Lod.alpha2);
+                Fill.square(brcx, brcy, 1.5f * multiplier, 45);
+                Draw.color();
+            }
+
+            if(renderer.drawEfficiency){
+                if(visualEfficiency < 0f){
+                    visualEfficiency = efficiency;
+                }else if(!state.isPaused()){
+                    visualEfficiency = Mathf.lerpDelta(visualEfficiency, efficiency, 0.02f);
+                }
+
+                if(visualEfficiency < 0.5f){
+                    Tmp.c1.set(Pal.remove).lerp(Pal.accent, Mathf.clamp(visualEfficiency * 2f));
+                }else{
+                    Tmp.c1.set(Pal.accent).lerp(BlockStatus.active.color, Mathf.clamp((visualEfficiency - 0.5f) * 2f));
+                }
+                Tmp.c1.a(Lod.alpha2);
+
+                float scale = Math.min(block.size / 2f, 1.5f);
+                Drawf.text(Mathf.round(visualEfficiency * 100f) + "%", x, y + 2f * scale + (block.size == 1 && renderer.drawStatus ? 1.5f : 0f), Tmp.c1, scale);
+                Draw.z(Drawf.text());
+                Draw.color();
+            }
         }
     }
 

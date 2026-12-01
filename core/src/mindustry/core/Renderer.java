@@ -41,7 +41,7 @@ public class Renderer implements ApplicationListener{
     public @Nullable Bloom bloom;
     public @Nullable FrameBuffer backgroundBuffer;
     public FrameBuffer effectBuffer = new FrameBuffer();
-    public boolean animateSurfaces, drawWeather = true, drawStatus, enableEffects, drawDisplays = true, drawLight = true, pixelate = false, showPings = true, showOtherBuildPlans = true;
+    public boolean animateSurfaces, drawWeather = true, drawStatus, drawEfficiency, enableEffects, drawDisplays = true, drawLight = true, pixelate = false, showPings = true, showOtherBuildPlans = true;
     public float weatherAlpha;
     /** minZoom = zooming out, maxZoom = zooming in, used by cutscenes */
     public float minZoom = 1.5f, maxZoom = 6f;
@@ -169,6 +169,7 @@ public class Renderer implements ApplicationListener{
         bridgeOpacity = settings.getInt("bridgeopacity") / 100f;
         animateSurfaces = settings.getBool("animatedwater");
         drawStatus = settings.getBool("blockstatus");
+        drawEfficiency = settings.getBool("blockefficiency");
         enableEffects = settings.getBool("effects");
         drawDisplays = !settings.getBool("hidedisplays");
         maxZoomInGame = settings.getFloat("maxzoomingamemultiplier", 1) * maxZoom;

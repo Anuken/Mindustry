@@ -820,7 +820,7 @@ public class BlockRenderer{
             }
         }
 
-        if(renderer.drawStatus && Lod.l2){
+        if((renderer.drawStatus || renderer.drawEfficiency) && Lod.l2){
             for(int i = 0; i < tileWithConsumerView.size; i++){
                 Building build = tileWithConsumerView.items[i];
                 if(build.wasVisible){
