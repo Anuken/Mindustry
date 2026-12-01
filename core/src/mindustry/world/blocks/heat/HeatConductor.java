@@ -47,11 +47,6 @@ public class HeatConductor extends Block{
     }
 
     @Override
-    public float heatOutputMax(){
-        return visualMaxHeat * (splitHeat ? 3f : 1f);
-    }
-
-    @Override
     public void load(){
         super.load();
 
@@ -76,6 +71,11 @@ public class HeatConductor extends Block{
         @Override
         public void draw(){
             drawer.draw(this);
+        }
+
+        @Override
+        public float heatOutputMax(){
+            return visualMaxHeat * activeSides();
         }
 
         @Override

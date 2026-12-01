@@ -37,7 +37,7 @@ public class DrawHeatOutput extends DrawBlock{
 
         Draw.z(Layer.blockAdditive);
         Draw.blend(Blending.additive);
-        Draw.color(heatColor, build.heatModule.output / build.block.heatOutputMax() * (heatColor.a * (1f - heatPulse + Mathf.absin(Vars.state.time, heatPulseScl, heatPulse))));
+        Draw.color(heatColor, build.heatModule.output / build.heatOutputMax() * (heatColor.a * (1f - heatPulse + Mathf.absin(Vars.state.time, heatPulseScl, heatPulse))));
         if(heat.found()) Draw.rect(heat, build.x, build.y, rotdeg);
         Draw.color(Draw.getColor().mul(glowMult));
         if(drawGlow && glow.found()) Draw.rect(glow, build.x, build.y);

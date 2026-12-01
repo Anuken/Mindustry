@@ -467,6 +467,11 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, QuadTree
         return heat;
     }
 
+    /** @return the heat output that corresponds to a full fraction when drawing. */
+    public float heatOutputMax(){
+        return block.heatOutput;
+    }
+
     /** Sets the time scale of the building to the given intensity, unless it's above that value */
     public void applyBoost(float intensity, float duration){
         if(!block.canOverdrive) return;
