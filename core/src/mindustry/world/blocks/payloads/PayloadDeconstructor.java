@@ -12,11 +12,12 @@ import mindustry.graphics.*;
 import mindustry.io.*;
 import mindustry.logic.*;
 import mindustry.ui.*;
+import mindustry.world.meta.*;
 
 import static mindustry.Vars.*;
 
 public class PayloadDeconstructor extends PayloadBlock{
-    public float maxPayloadSize = 4;
+    public int maxPayloadSize = 4;
     public float deconstructSpeed = 2.5f;
     public int dumpRate = 4;
     /** Any payload with build requirements equalling or exceeding this value is accepted regardless. */
@@ -42,6 +43,13 @@ public class PayloadDeconstructor extends PayloadBlock{
     @Override
     public TextureRegion[] icons(){
         return new TextureRegion[]{region, topRegion};
+    }
+
+    @Override
+    public void setStats(Stats stats){
+        super.setStats(stats);
+
+        stats.add(Stat.input, "@x@ ~ @x@", 1, 1, maxPayloadSize, maxPayloadSize);
     }
 
     @Override
