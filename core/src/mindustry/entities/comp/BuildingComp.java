@@ -1240,7 +1240,7 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, QuadTree
                 if(visualEfficiency < 0f){
                     visualEfficiency = efficiency;
                 }else if(!state.isPaused()){
-                    visualEfficiency = Mathf.lerp(visualEfficiency, efficiency, Mathf.clamp(Time.delta * 0.02f));
+                    visualEfficiency = Mathf.lerpDelta(visualEfficiency, efficiency, 0.02f);
                 }
 
                 if(visualEfficiency < 0.5f){
