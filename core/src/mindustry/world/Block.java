@@ -638,11 +638,6 @@ public class Block extends UnlockableContent implements LogicSenseable{
         return consHeat != null ? consHeat.requirement : 0f;
     }
 
-    /** @return the heat output that corresponds to a full fraction when drawing. */
-    public float heatOutputMax(){
-        return heatOutput;
-    }
-
     public boolean rotatedOutput(int fromX, int fromY, Tile destination){
         return rotatedOutput(fromX, fromY);
     }

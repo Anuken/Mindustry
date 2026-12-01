@@ -430,7 +430,8 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, QuadTree
                 if(!build.block.rotate || (!split && (relativeTo(build) + 2) % 4 == build.rotation) || (split && relativeTo(build) != build.rotation)){ //TODO hacky
 
                     //if there's a cycle, ignore its heat
-                    if(!(build instanceof HeatConductorBuild hc && hc.cameFrom.contains(id()))){
+                    var conductor = build instanceof HeatConductorBuild hc ? hc : null;
+                    if(!(conductor != null && conductor.cameFrom.contains(id()))){
                         //x/y coordinate difference across point of contact
                         float diff = (Math.min(Math.abs(build.x - x), Math.abs(build.y - y)) / tilesize);
                         //number of points that this block had contact with
@@ -438,9 +439,10 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, QuadTree
 
                         //heat is distributed across building size
                         float add = build.heatModule.output / build.block.size * contactPoints;
-                        if(split){
-                            //heat routers split heat across 3 surfaces
-                            add /= 3f;
+                        if(split && conductor != null){
+                            //heat routers split heat across sides that need it
+                            int sides = conductor.activeSides();
+                            add = sides == 0 ? 0 : add / sides;
                         }
 
                         sideHeat[Mathf.mod(relativeTo(build), 4)] += add;
@@ -463,6 +465,11 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, QuadTree
             }
         }
         return heat;
+    }
+
+    /** @return the heat output that corresponds to a full fraction when drawing. */
+    public float heatOutputMax(){
+        return block.heatOutput;
     }
 
     /** Sets the time scale of the building to the given intensity, unless it's above that value */

@@ -47,11 +47,6 @@ public class HeatConductor extends Block{
     }
 
     @Override
-    public float heatOutputMax(){
-        return visualMaxHeat * (splitHeat ? 3f : 1f);
-    }
-
-    @Override
     public void load(){
         super.load();
 
@@ -71,10 +66,16 @@ public class HeatConductor extends Block{
     public class HeatConductorBuild extends Building{
         public IntSet cameFrom = new IntSet();
         public long lastHeatUpdate = -1;
+        public int activeSides = -1;
 
         @Override
         public void draw(){
             drawer.draw(this);
+        }
+
+        @Override
+        public float heatOutputMax(){
+            return visualMaxHeat * activeSides();
         }
 
         @Override
@@ -84,8 +85,43 @@ public class HeatConductor extends Block{
         }
 
         @Override
+        public void onProximityUpdate(){
+            super.onProximityUpdate();
+            activeSides = -1;
+        }
+
+        @Override
         public void updateTile(){
             updateHeat();
+        }
+
+        public int activeSides(){
+            if(!splitHeat) return 1;
+            if(activeSides < 0){
+                int count = 0;
+                for(int i = 0; i < 4; i++){
+                    if(hasHeatConsumer(i)) count++;
+                }
+                activeSides = count;
+            }
+            return activeSides;
+        }
+
+        public boolean hasHeatConsumer(int dir){
+            if(!splitHeat) return dir == rotation;
+            if(dir == (rotation + 2) % 4) return false;
+
+            for(Building other : proximity){
+                if(isHeatConsumer(other) && relativeTo(other) == dir){
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public boolean isHeatConsumer(Building other){
+            return other != null && other.team == team && ((other.block.consHeat != null && other.block.consHeat.requirement > 0)
+                || (other.block instanceof HeatConductor cond && (!cond.rotate || relativeTo(other) == other.rotation)));
         }
 
         public void updateHeat(){
