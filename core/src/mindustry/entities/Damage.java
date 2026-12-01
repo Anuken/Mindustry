@@ -573,17 +573,17 @@ public class Damage{
         damage(team, x, y, radius, damage, false, air, ground);
     }
 
-    public static void status(Team team, float x, float y, float radius, StatusEffect effect, float duration, boolean air, boolean ground){
-        status(team, x, y, radius, effect, duration, air, ground, 1f);
+    public static void status(Bullet bullet, float x, float y, float radius, StatusEffect effect, float duration, boolean air, boolean ground){
+        status(bullet, bullet.team, x, y, radius, effect, duration, air, ground, 1f);
     }
 
-    public static void status(Team team, float x, float y, float radius, StatusEffect effect, float duration, boolean air, boolean ground, float chance){
+    public static void status(Bullet bullet, Team team, float x, float y, float radius, StatusEffect effect, float duration, boolean air, boolean ground, float chance){
         Cons<Unit> cons = entity -> {
             if(entity.team == team || !entity.checkTarget(air, ground) || !entity.hittable() || !entity.within(x, y, radius)){
                 return;
             }
 
-            if(Mathf.chance(chance)){
+            if((bullet.id * Mathf.invPHI + entity.id * (1 - Mathf.invPHI)) % 1 < chance){
                 entity.apply(effect, duration);
             }
         };
