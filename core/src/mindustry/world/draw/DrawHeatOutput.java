@@ -10,6 +10,7 @@ import mindustry.entities.units.*;
 import mindustry.gen.*;
 import mindustry.graphics.*;
 import mindustry.world.*;
+import mindustry.world.blocks.heat.HeatConductor.*;
 
 public class DrawHeatOutput extends DrawBlock{
     public TextureRegion heat, glow, top1, top2;
@@ -29,19 +30,19 @@ public class DrawHeatOutput extends DrawBlock{
 
     @Override
     public void draw(Building build){
-        float rotdeg = (build.rotation + rotOffset) * 90;
-        Draw.rect(Mathf.mod((build.rotation + rotOffset), 4) > 1 ? top2 : top1, build.x, build.y, rotdeg);
+        int dir = Mathf.mod(build.rotation + rotOffset, 4);
+        float rotdeg = dir * 90f;
+        Draw.rect(dir > 1 ? top2 : top1, build.x, build.y, rotdeg);
+        if((build instanceof HeatConductorBuild cond && !cond.hasHeatConsumer(dir)) || build.heatModule == null || build.heatModule.output <= 0) return;
 
-        if(build.heatModule != null && build.heatModule.output > 0){
-            Draw.z(Layer.blockAdditive);
-            Draw.blend(Blending.additive);
-            Draw.color(heatColor, build.heatModule.output / build.block.heatOutputMax() * (heatColor.a * (1f - heatPulse + Mathf.absin(Vars.state.time, heatPulseScl, heatPulse))));
-            if(heat.found()) Draw.rect(heat, build.x, build.y, rotdeg);
-            Draw.color(Draw.getColor().mul(glowMult));
-            if(drawGlow && glow.found()) Draw.rect(glow, build.x, build.y);
-            Draw.blend();
-            Draw.color();
-        }
+        Draw.z(Layer.blockAdditive);
+        Draw.blend(Blending.additive);
+        Draw.color(heatColor, build.heatModule.output / build.block.heatOutputMax() * (heatColor.a * (1f - heatPulse + Mathf.absin(Vars.state.time, heatPulseScl, heatPulse))));
+        if(heat.found()) Draw.rect(heat, build.x, build.y, rotdeg);
+        Draw.color(Draw.getColor().mul(glowMult));
+        if(drawGlow && glow.found()) Draw.rect(glow, build.x, build.y);
+        Draw.blend();
+        Draw.color();
     }
 
     @Override

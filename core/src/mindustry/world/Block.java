@@ -643,6 +643,11 @@ public class Block extends UnlockableContent implements LogicSenseable{
         return heatOutput;
     }
 
+    /** @return the heat output that corresponds to a full fraction when drawing, per side. */
+    public float heatOutputMax(int side){
+        return heatOutput;
+    }
+
     public boolean rotatedOutput(int fromX, int fromY, Tile destination){
         return rotatedOutput(fromX, fromY);
     }
