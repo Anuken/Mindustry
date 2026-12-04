@@ -640,7 +640,7 @@ public class Turret extends ReloadTurret{
 
         protected Posc findEnemy(float range){
             var ammo = peekAmmo();
-            Sortf sort = ammo.unitSort != UnitSorts.closest ? ammo.unitSort : unitSort;
+            Sortf sort = ammo != null && ammo.unitSort != UnitSorts.closest ? ammo.unitSort : unitSort;
             if(targetAir && !targetGround){
                 return Units.bestEnemy(team, x, y, range, e -> !e.dead() && !e.isGrounded() && unitFilter.get(e), sort);
             }else{
