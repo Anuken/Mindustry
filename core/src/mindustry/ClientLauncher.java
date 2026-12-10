@@ -36,9 +36,20 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
     private long lastTargetFps = -1;
     private boolean finished = false;
     private LoadRenderer loader;
+    /** True if an in-process mod reload was requested and is pending for the next frame. */
+    private boolean reloadRequested;
+    /** Baseline input processor list, captured before UI/control register theirs; used to reset input on reload. */
+    private @Nullable arc.struct.Seq<arc.input.InputProcessor> baseInputProcessors;
+    /** Number of loading frames to hide (render black) after an in-process reload, while the loader warms up, to avoid a transient GL artifact. */
+    private int hideLoadingFrames;
 
     @Override
     public void setup(){
+        //capture the baseline input processor list once, before any UI/control processors are added
+        if(baseInputProcessors == null){
+            baseInputProcessors = input.getInputProcessors().copy();
+        }
+
         String dataDir = System.getProperty("mindustry.data.dir", OS.env("MINDUSTRY_DATA_DIR"));
         if(dataDir != null){
             Core.settings.setDataDirectory(files.absolute(dataDir));
@@ -215,6 +226,13 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
 
     @Override
     public void update(){
+        //handle a pending in-process mod reload at a safe point, before anything else this frame
+        if(reloadRequested){
+            reloadRequested = false;
+            performReload();
+            return;
+        }
+
         PerfCounter.update.begin();
 
         int targetfps = ios ? 0 : Core.settings.getInt("fpscap", 120);
@@ -231,7 +249,13 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
 
         if(!finished){
             if(loader != null){
+                //draw the loader to warm up its GL resources, but hide the first few frames after an in-process reload
+                //to avoid a transient rendering artifact, then show the loading screen normally
                 loader.draw();
+                if(hideLoadingFrames > 0){
+                    hideLoadingFrames--;
+                    graphics.clear(Color.black);
+                }
             }
             if(assets.update(1000 / loadingFPS)){
                 loader.dispose();
@@ -292,6 +316,78 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
     public void init(){
         nextFrame = Time.nanos();
         setup();
+    }
+
+    /** {@inheritDoc} Schedules the reload for the next frame. */
+    @Override
+    public void reloadMods(){
+        reloadRequested = true;
+    }
+
+    /**
+     * Disposes the current client state (modules, event listeners, textures, networking, content)
+     * and re-runs the full initialization sequence. This reloads all mods and content without
+     * restarting the process. Must be called on the main thread.
+     */
+    private void performReload(){
+        Log.info("Reloading mods in-process...");
+
+        //dispose and remove all current modules
+        for(ApplicationListener listener : modules){
+            try{
+                listener.dispose();
+            }catch(Throwable t){
+                Log.err("Failed to dispose module during reload", t);
+            }
+        }
+        modules = new ApplicationListener[]{};
+
+        //clear all event listeners; core listeners are re-registered by setup() and the recreated modules
+        Events.clear();
+
+        //dispose old graphics resources so they get recreated
+        try{
+            if(atlas != null) atlas.dispose();
+        }catch(Throwable t){ Log.err(t); }
+        atlas = null;
+
+        try{
+            if(batch != null) batch.dispose();
+        }catch(Throwable t){ Log.err(t); }
+        batch = null;
+
+        try{
+            if(assets != null) assets.dispose();
+        }catch(Throwable t){ Log.err(t); }
+        assets = null;
+
+        //dispose the old network provider
+        try{
+            if(net != null) net.dispose();
+        }catch(Throwable t){ Log.err(t); }
+        net = null;
+
+        //these are recreated in setup()/Vars.init()
+        mods = null;
+        content = null;
+
+        //reset load state so the update() loading loop runs again
+        finished = false;
+        clientLoaded = false;
+
+        //reset the input processor list to the baseline; this removes stale scenes/handlers from the previous session
+        if(baseInputProcessors != null){
+            input.getInputMultiplexer().setProcessors(baseInputProcessors);
+        }
+
+        //re-run the entire client initialization
+        setup();
+
+        //reset leftover GL state and hide the first few loading frames to avoid a transient rendering artifact
+        hideLoadingFrames = 3;
+        Draw.flush();
+        Draw.blend();
+        graphics.clear(Color.black);
     }
 
     @Override
