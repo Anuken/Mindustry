@@ -40,8 +40,8 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
     private boolean reloadRequested;
     /** Baseline input processor list, captured before UI/control register theirs; used to reset input on reload. */
     private @Nullable arc.struct.Seq<arc.input.InputProcessor> baseInputProcessors;
-    /** If true, the first loading frame after an in-process reload draws only black to avoid a one-frame GL artifact. */
-    private boolean skipFirstLoadFrame;
+    /** Number of loading frames to hide (render black) after an in-process reload, while the loader warms up, to avoid a transient GL artifact. */
+    private int hideLoadingFrames;
 
     @Override
     public void setup(){
@@ -249,12 +249,12 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
 
         if(!finished){
             if(loader != null){
-                if(skipFirstLoadFrame){
-                    //draw a single black frame after an in-process reload; avoids a one-frame GL/framebuffer artifact
+                //draw the loader to warm up its GL resources, but hide the first few frames after an in-process reload
+                //to avoid a transient rendering artifact, then show the loading screen normally
+                loader.draw();
+                if(hideLoadingFrames > 0){
+                    hideLoadingFrames--;
                     graphics.clear(Color.black);
-                    skipFirstLoadFrame = false;
-                }else{
-                    loader.draw();
                 }
             }
             if(assets.update(1000 / loadingFPS)){
@@ -383,8 +383,8 @@ public abstract class ClientLauncher extends ApplicationCore implements Platform
         //re-run the entire client initialization
         setup();
 
-        //reset leftover GL state and skip the first loading frame to avoid a one-frame rendering artifact
-        skipFirstLoadFrame = true;
+        //reset leftover GL state and hide the first few loading frames to avoid a transient rendering artifact
+        hideLoadingFrames = 3;
         Draw.flush();
         Draw.blend();
         graphics.clear(Color.black);
