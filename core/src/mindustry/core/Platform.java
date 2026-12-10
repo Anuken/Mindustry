@@ -53,6 +53,9 @@ public interface Platform{
         };
     }
 
+    /** Reloads all mods and content in-process, without restarting the game. Only implemented for the client; no-op elsewhere. */
+    default void reloadMods(){}
+
     /** Steam: Update lobby visibility.*/
     default void updateLobby(){}
 
