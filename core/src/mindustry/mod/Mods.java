@@ -788,10 +788,9 @@ public class Mods implements Loadable{
         if(newImports.any()){
             checkDependencies(newImports, newImports.contains(m -> m.softDependencies.any()));
         }else{
-            ui.showInfoOnHidden("@mods.reloadexit", () -> {
-                Log.info("Exiting to reload mods.");
-                Core.app.exit();
-            });
+            //reload mods and content in-process instead of exiting the game
+            Log.info("Reloading mods in-process.");
+            platform.reloadMods();
         }
     }
 
