@@ -239,14 +239,13 @@ public class LogicDisplay extends Block{
                             case commandResetTransform -> Draw.trans((transform == null ? (transform = new Mat()) : transform).idt());
                         }
                     }
+                    processing = false;
 
                     buffer.end();
                     Draw.proj(Tmp.m1);
                     Draw.trans(Tmp.m2);
                     Draw.reset();
                 });
-
-                processing = false;
             }
         }
 
