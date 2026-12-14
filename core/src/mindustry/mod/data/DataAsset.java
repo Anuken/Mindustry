@@ -6,6 +6,7 @@ import mindustry.*;
 import mindustry.mod.*;
 
 import java.io.*;
+import java.util.*;
 
 import static mindustry.Vars.*;
 
@@ -36,7 +37,7 @@ public abstract class DataAsset implements Comparable<DataAsset>{
 
     public void setPath(String path){
         this.path = path.replace('\\', '/');
-        this.name = Strings.getFileNameWithoutExtension(path);
+        this.name = Strings.getFileNameWithoutExtension(this.path);
     }
 
     public abstract DataAssetType getType();
@@ -90,9 +91,23 @@ public abstract class DataAsset implements Comparable<DataAsset>{
             return;
         }
 
-        byte[] data = new byte[length];
-        stream.readFully(data);
-        updateData(data);
+        updateData(readBytes(stream, length));
+    }
+
+    /** Reads data of a stated length. Memory grows with the data actually read, so a wrong length in a file can't allocate more than the file has. */
+    public static byte[] readBytes(DataInput stream, int length) throws IOException{
+        if(length < 0) throw new IOException("Invalid data length: " + length);
+
+        int chunk = 1 << 20;
+        byte[] out = new byte[Math.min(length, chunk)];
+        int read = 0;
+        while(read < length){
+            int next = Math.min(length - read, chunk);
+            if(read + next > out.length) out = Arrays.copyOf(out, (int)Math.min(length, (long)out.length * 2));
+            stream.readFully(out, read, next);
+            read += next;
+        }
+        return out;
     }
 
     public void write(DataOutput stream) throws IOException{
@@ -115,8 +130,9 @@ public abstract class DataAsset implements Comparable<DataAsset>{
     }
 
     public static boolean validPath(String path){
-        for(String part : path.replace('\\', '/').split("/")){
-            if(part.equals("..") || part.equals(".")){
+        if(path.isEmpty() || path.indexOf(':') != -1 || path.indexOf('\0') != -1) return false;
+        for(String part : path.replace('\\', '/').split("/", -1)){
+            if(part.isEmpty() || part.equals("..") || part.equals(".")){
                 return false;
             }
         }

@@ -316,7 +316,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
 
         Teamc teamTarget = buildTarget == null ? unitTarget : buildTarget;
         Vec2 targetAsVec = new Vec2().set(teamTarget != null ? teamTarget : posTarget);
-        Seq<Unit> toAdd = queuedCommand(player, targetAsVec).units;
+        QueuedCommand queued = queuedCommand(player, targetAsVec);
         boolean anyCommandedTarget = false;
 
         if(unitTarget != null || buildTarget != null){
@@ -327,7 +327,8 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
 
         for(int id : unitIds){
             Unit unit = Groups.unit.getByID(id);
-            if(unit != null && unit.team == player.team()){
+            //duplicate IDs would grow the batch without limit
+            if(unit != null && unit.team == player.team() && !queued.ids.contains(id)){
 
                 if(unit.controller() instanceof CommandAI ai){
                     //implicitly order it to move
@@ -359,7 +360,8 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
                         ai.group = null;
                     }
 
-                    toAdd.add(unit);
+                    queued.ids.add(id);
+                    queued.units.add(unit);
                 }
             }
         }
@@ -420,6 +422,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
         if(!queued.target.equals(target)){
             queued.target.set(target);
             queued.units.clear();
+            queued.ids.clear();
         }
         return queued;
     }
@@ -427,6 +430,7 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
     static class QueuedCommand{
         final Vec2 target = new Vec2();
         final Seq<Unit> units = new Seq<>();
+        final IntSet ids = new IntSet();
     }
 
     @Remote(called = Loc.server, targets = Loc.both, forward = true)
@@ -642,7 +646,8 @@ public abstract class InputHandler implements InputProcessor, GestureListener{
             }
 
         }else if(build != null && onGround){
-            Sounds.payloadPickup.at(unit, Mathf.random(0.9f, 1.1f));
+            //unit may be null when it is hidden by fog
+            Sounds.payloadPickup.at(build, Mathf.random(0.9f, 1.1f));
             Fx.unitPickup.at(build);
             build.tile.remove();
         }

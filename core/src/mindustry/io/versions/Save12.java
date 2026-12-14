@@ -26,9 +26,7 @@ public class Save12 extends SaveVersion{
 
         int patchAmount = stream.readInt();
         for(int i = 0; i < patchAmount; i++){
-            int len = stream.readInt();
-            byte[] bytes = new byte[len];
-            stream.readFully(bytes);
+            byte[] bytes = DataAsset.readBytes(stream, stream.readInt());
             assets.add(new PatchAsset(new String(bytes, Strings.utf8)));
         }
 
@@ -38,9 +36,9 @@ public class Save12 extends SaveVersion{
             //width/height ignored
             stream.readShort();
             stream.readShort();
-            byte[] bytes = new byte[stream.readInt()];
-            stream.readFully(bytes);
-            assets.add(new ImageAsset(name, assetCache.add(bytes)));
+            byte[] bytes = DataAsset.readBytes(stream, stream.readInt());
+            //names are used as file paths when the data is edited or exported
+            if(DataAsset.validPath(name)) assets.add(new ImageAsset(name, assetCache.add(bytes)));
         }
 
         Events.fire(new DataPatchLoadEvent(assets));

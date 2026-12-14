@@ -133,7 +133,7 @@ public class DataManager{
                 if(image == null) return error;
 
                 try{
-                    var result = new PixmapRegion(new Pixmap(image.getCacheFileNoNull()));
+                    var result = new PixmapRegion(ImageAsset.readPng(image.getCacheFileNoNull().readBytes(), ImageAsset.maxDecodeSize, image.path));
                     imagePixmaps.put(name, result);
                     return result;
                 }catch(Exception e){

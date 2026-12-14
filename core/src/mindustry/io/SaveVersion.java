@@ -29,6 +29,9 @@ import java.util.*;
 import static mindustry.Vars.*;
 
 public abstract class SaveVersion extends SaveFileReader{
+    /** Larger than any map the editor makes; bigger ones would only exhaust memory when loaded or previewed. */
+    public static final int maxMapSize = 8192;
+
     protected static OrderedMap<String, CustomChunk> customChunks = new OrderedMap<>();
 
     public final int version;
@@ -293,6 +296,7 @@ public abstract class SaveVersion extends SaveFileReader{
         var context = state.context;
         int width = stream.readUnsignedShort();
         int height = stream.readUnsignedShort();
+        if(width > maxMapSize || height > maxMapSize) throw new IOException("Map is too large: " + width + "x" + height);
 
         boolean generating = context.isGenerating();
 
@@ -590,7 +594,12 @@ public abstract class SaveVersion extends SaveFileReader{
                 }
             }
 
-            assets.add(asset);
+            //paths are used as file paths when the data is edited or exported
+            if(DataAsset.validPath(path)){
+                assets.add(asset);
+            }else{
+                Log.warn("Skipping asset with an invalid path: @", path);
+            }
         }
 
         Events.fire(new DataPatchLoadEvent(assets));

@@ -44,9 +44,7 @@ public class Save11 extends SaveVersion{
 
         int amount = stream.readUnsignedByte();
         for(int i = 0; i < amount; i++){
-            int len = stream.readInt();
-            byte[] bytes = new byte[len];
-            stream.readFully(bytes);
+            byte[] bytes = DataAsset.readBytes(stream, stream.readInt());
             assets.add(new PatchAsset(new String(bytes, Strings.utf8)));
         }
 

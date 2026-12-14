@@ -22,6 +22,7 @@ import mindustry.ctype.*;
 import mindustry.game.EventType.*;
 import mindustry.gen.*;
 import mindustry.input.*;
+import mindustry.mod.data.*;
 import mindustry.type.*;
 import mindustry.ui.*;
 
@@ -630,7 +631,10 @@ public class SettingsMenuDialog extends BaseDialog{
         //purge existing tmp data, keep everything else
         tmpDirectory.deleteDirectory();
 
-        zipped.walk(f -> f.copyTo(base.child(f.path())));
+        //entries like '../x.jar' would be written outside the data directory
+        zipped.walk(f -> {
+            if(DataAsset.validPath(f.path())) f.copyTo(base.child(f.path()));
+        });
         dest.delete();
 
         //clear old data

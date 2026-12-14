@@ -273,7 +273,7 @@ public class Maps{
         file.copyTo(dest);
 
         Map map = loadMap(dest, true);
-        Exception[] error = {null};
+        Throwable[] error = {null};
 
         createNewPreview(map, e -> {
             maps.remove(map);
@@ -415,7 +415,7 @@ public class Maps{
         Core.app.post(() -> previewList.add(map));
     }
 
-    private void createNewPreview(Map map, Cons<Exception> failed){
+    private void createNewPreview(Map map, Cons<Throwable> failed){
         try{
             //if it's here, then the preview failed to load or doesn't exist, make it
             //this has to be done synchronously!
@@ -431,7 +431,8 @@ public class Maps{
                     pix.dispose();
                 }
             });
-        }catch(Exception e){
+        }catch(Throwable e){
+            //includes running out of memory
             failed.get(e);
             Log.err("Failed to generate preview!", e);
         }

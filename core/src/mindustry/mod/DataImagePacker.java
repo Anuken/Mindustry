@@ -106,7 +106,7 @@ public class DataImagePacker{
                 if(cacheFile == null) return;
 
                 try{
-                    Pixmap pixmap = new Pixmap(cacheFile);
+                    Pixmap pixmap = ImageAsset.readPng(cacheFile.readBytes(), ImageAsset.maxDecodeSize, image.path);
                     Pixmaps.antialias(pixmap);
                     Drawf.checkBleed(pixmap);
                     //don't add the double dp prefix, only add it if it's not already present
@@ -209,15 +209,9 @@ public class DataImagePacker{
         textureExecutor.execute(() -> {
             Pixmap pixmap;
             try{
-                pixmap = new Pixmap(pngData);
+                pixmap = ImageAsset.readPng(pngData, DataPatcher.maxImageSize, name);
             }catch(Throwable e){
                 Log.err("Invalid server-provided image data for '" + name + "'", e);
-                return;
-            }
-
-            if(pixmap.width > DataPatcher.maxImageSize || pixmap.height > DataPatcher.maxImageSize){
-                Log.err("Server-provided image '" + name + "' exceeds max size of " + DataPatcher.maxImageSize);
-                pixmap.dispose();
                 return;
             }
 

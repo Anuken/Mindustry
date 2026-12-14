@@ -93,7 +93,7 @@ public class Build{
 
         //repair derelict tile
         if(tile.team() == Team.derelict && team != Team.derelict && tile.block == result && tile.build != null && tile.block.allowDerelictRepair && state.rules.derelictRepair){
-            tile.build.rotation = rotation;
+            tile.build.rotation = Mathf.mod(rotation, 4);
             tile.build.changeTeam(team);
             tile.build.enabled = true;
             if(tile.build.power != null){

@@ -47,6 +47,9 @@ public class LogicDisplay extends Block{
     public static final int displayDrawType = 30;
 
     public static final float scaleStep = 0.05f;
+    /** How deep a chain of displays drawing each other is processed in one go, to bound recursion. */
+    static final int maxSourceDepth = 32;
+    static int sourceDepth;
 
     public int maxSides = 25;
 
@@ -92,7 +95,8 @@ public class LogicDisplay extends Block{
         public @Nullable Mat transform;
         public long operations;
         public int index = -1;
-        public boolean processing = false;
+        /** Last frame commands were queued in. They are only drained when the queued draw runs, so they must not be queued twice. */
+        long processedFrame = -1;
 
         @Override
         public void draw(){
@@ -157,8 +161,8 @@ public class LogicDisplay extends Block{
 
         public void processCommands(){
             //don't bother processing commands if displays are off
-            if(!commands.isEmpty() && buffer != null){
-                processing = true;
+            if(!commands.isEmpty() && buffer != null && processedFrame != Core.graphics.getFrameId()){
+                processedFrame = Core.graphics.getFrameId();
 
                 //force update of off-screen displays used as a source in commandImage
                 for (int i = 0; i < commands.size; i++){
@@ -171,8 +175,13 @@ public class LogicDisplay extends Block{
                     int id = packed >> 5;
                     if(id != index && id < displays.size && id >= 0 && displays.get(id).buffer != null){
                         LogicDisplayBuild source = displays.get(id).rootDisplay;
-                        if(source.isAdded() && !source.processing){
-                            source.rootDisplay.processCommands();
+                        if(source.isAdded() && sourceDepth < maxSourceDepth){
+                            sourceDepth++;
+                            try{
+                                source.processCommands();
+                            }finally{
+                                sourceDepth--;
+                            }
                         }
                     }
                 }
@@ -245,8 +254,6 @@ public class LogicDisplay extends Block{
                     Draw.trans(Tmp.m2);
                     Draw.reset();
                 });
-
-                processing = false;
             }
         }
 

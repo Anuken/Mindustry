@@ -488,7 +488,7 @@ public class ModsDialog extends BaseDialog{
 
     protected void handleMod(String repo, HttpResponse result, boolean forceEnable){
         try{
-            Fi file = tmpDirectory.child(repo.replace("/", "") + ".zip");
+            Fi file = tmpDirectory.child(Strings.sanitizeFilename(repo.replace("/", "")) + ".zip");
             long len = result.getContentLength();
             Floatc cons = len <= 0 ? f -> {} : p -> modImportProgress = p;
 

@@ -2,6 +2,7 @@ package mindustry.io;
 
 import arc.audio.*;
 import arc.graphics.*;
+import arc.math.*;
 import arc.math.geom.*;
 import arc.struct.*;
 import arc.util.*;
@@ -672,7 +673,7 @@ public class TypeIO{
             current = new BuildPlan(Point2.x(position), Point2.y(position));
         }else{ //place
             short block = read.s();
-            byte rotation = read.b();
+            int rotation = Mathf.mod(read.b(), 4);
             boolean hasConfig = read.b() == 1;
             Object config = readObjectSafe(read);
             current = new BuildPlan(Point2.x(position), Point2.y(position), rotation, content.block(block));
@@ -745,7 +746,7 @@ public class TypeIO{
             int y = read.us();
             Block block = Vars.content.block(read.us());
             if(block == null) throw new ArcRuntimeException("Invalid block ID in block plans! Client is likely using an incorrectly configured mod.");
-            int rotation = (block.rotate ? read.b() : 0);
+            int rotation = (block.rotate ? Mathf.mod(read.b(), 4) : 0);
             Object config = readClientPlanConfig(read);
             BuildPlan plan = new BuildPlan(x, y, rotation, block, config);
             result.add(plan);

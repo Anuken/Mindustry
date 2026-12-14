@@ -49,6 +49,7 @@ public class ShortChunkSaveVersion extends SaveVersion{
         var context = state.context;
         int width = stream.readUnsignedShort();
         int height = stream.readUnsignedShort();
+        if(width > maxMapSize || height > maxMapSize) throw new IOException("Map is too large: " + width + "x" + height);
 
         boolean generating = context.isGenerating();
 

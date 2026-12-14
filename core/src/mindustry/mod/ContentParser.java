@@ -39,6 +39,7 @@ import mindustry.io.*;
 import mindustry.maps.generators.*;
 import mindustry.maps.planet.*;
 import mindustry.mod.Mods.*;
+import mindustry.mod.data.*;
 import mindustry.type.*;
 import mindustry.type.weather.*;
 import mindustry.world.*;
@@ -116,8 +117,10 @@ public class ContentParser{
                 String str = data.asString();
                 if(str.startsWith(Vars.schematicBaseStart)){
                     return Schematics.readBase64(str);
-                }else{
+                }else if(DataAsset.validPath(str)){
                     return Schematics.read(Vars.tree.get("schematics/" + str + "." + Vars.schematicExtension));
+                }else{
+                    throw new IllegalArgumentException("Invalid schematic name: " + str);
                 }
             }
         });
@@ -1225,8 +1228,11 @@ public class ContentParser{
     }
 
     Prov<UnitController> resolveController(String type){
+        Class<?> cls = resolve(type, FlyingAI.class);
+        //other classes would only fail once a unit is created
+        if(!UnitController.class.isAssignableFrom(cls)) throw new IllegalArgumentException("'" + type + "' is not a unit controller.");
         //this is used as a captured value to avoid parsing it multiple times
-        var controller = supply(resolve(type, FlyingAI.class));
+        var controller = supply((Class<UnitController>)cls);
         return controller::get;
     }
 
