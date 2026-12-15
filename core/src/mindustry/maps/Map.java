@@ -63,7 +63,13 @@ public class Map implements Comparable<Map>, Publishable{
         this(Vars.customMapDirectory.child(tags.get("name", "unknown")), 0, 0, tags, true);
     }
 
+    /** @deprecated typo, use {@link #getHighScore()}; kept for 159 mod compatibility. */
+    @Deprecated
     public int getHightScore(){
+        return getHighScore();
+    }
+
+    public int getHighScore(){
         return Core.settings.getInt("hiscore" + file.nameWithoutExtension() + tags.get("steamid", ""), 0);
     }
 

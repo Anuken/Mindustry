@@ -141,6 +141,8 @@ public class ControlPathfinder implements Runnable{
 
     //PATHFINDING THREAD - requests that should be recomputed
     final ObjectSet<PathRequest> invalidRequests = new ObjectSet<>();
+    //PATHFINDING THREAD - requests to recompute after checking for invalid ones. a set, as invalid requests with the same destination all add each other
+    final ObjectSet<PathRequest> requestsToRecalculate = new ObjectSet<>();
 
     /** Current pathfinding thread */
     @Nullable Thread thread;
@@ -164,6 +166,7 @@ public class ControlPathfinder implements Runnable{
 
         //main thread only!
         long lastUpdateId = state.updateId;
+        long lastRecomputeTime;
 
         //both threads
         volatile boolean notFound = false;
@@ -317,6 +320,9 @@ public class ControlPathfinder implements Runnable{
 
                     for(var fields : controlPath.fieldList){
                         try{
+                            int mx = World.toTile(Core.input.mouseWorldX());
+                            int my = World.toTile(Core.input.mouseWorldY());
+                            int hoverValue = -100;
                             for(var entry : fields.fields){
                                 int cx = entry.key % controlPath.cwidth, cy = entry.key / controlPath.cwidth;
                                 for(int y = 0; y < clusterSize; y++){
@@ -326,8 +332,14 @@ public class ControlPathfinder implements Runnable{
                                         Lines.stroke(0.8f, Tmp.c1.fromHsv(value * 3f, 1f, 1f));
                                         Draw.alpha(0.5f);
                                         Fill.square((x + cx * clusterSize) * tilesize, (y + cy * clusterSize) * tilesize, tilesize / 2f);
+                                        if(mx == (x + cx * clusterSize) && my == (y + cy * clusterSize)){
+                                            hoverValue = value;
+                                        }
                                     }
                                 }
+                            }
+                            if(hoverValue > -100){
+                                Drawf.text(hoverValue + " / " + fields.cost.getCost(Team.sharded.id, pathfinder.get(mx, my)), Core.input.mouseWorldX(), Core.input.mouseWorldY(), Color.white);
                             }
                         }catch(Exception ignored){} //probably has some concurrency issues when iterating but I don't care, this is for debugging
                     }
@@ -447,7 +459,7 @@ public class ControlPathfinder implements Runnable{
         Cluster[][] dim1 = clusters[team];
 
         if(dim1 == null){
-            dim1 = clusters[team] = new Cluster[Team.all.length][];
+            dim1 = clusters[team] = new Cluster[costTypes.size][];
         }
 
         Cluster[] dim2 = dim1[pathCost];
@@ -1023,6 +1035,7 @@ public class ControlPathfinder implements Runnable{
 
         if(dest == Integer.MAX_VALUE){
             request.notFound = true;
+            request.oldCache = null;
             //no node found (TODO: invalid state??)
             return;
         }
@@ -1141,6 +1154,13 @@ public class ControlPathfinder implements Runnable{
         initialCost = tileOn == null ? 0 : cost.getCost(team, pathfinder.tiles[tileOn.array()]),
         destPos = destX + destY * wwidth;
 
+        //do not allow commanding into areas outside the map bounds
+        if(!world.isInMapArea(World.toTile(destination.x), World.toTile(destination.y))){
+            pathResult.move = false;
+            pathResult.unreachable = true;
+            return pathResult;
+        }
+
         PathRequest request = unitRequests.get(unit);
 
         unit.hitboxTile(Tmp.r3);
@@ -1173,10 +1193,12 @@ public class ControlPathfinder implements Runnable{
 
         boolean any = false;
 
-        long fieldKey = FieldIndex.get(destPos, costId, team);
+        long fieldKey = FieldIndex.get(request != null ? request.destination : destPos, costId, team);
 
         //use existing request if it exists.
-        if(request != null && request.destination == destPos){
+        if(request != null && (request.destination == destPos ||
+            //can only recompute path only twice a second, unless it's far away
+            (Time.timeSinceMillis(request.lastRecomputeTime) < 1000 && Mathf.dst(destX, destY, request.destination % wwidth, request.destination / wwidth) <= 4f))){
             request.lastUpdateId = state.updateId;
 
             Tile initialTileOn = tileOn;
@@ -1289,14 +1311,35 @@ public class ControlPathfinder implements Runnable{
             }
         }else{
             //destroy the old one immediately, it's invalid now
+            FieldCache previousField = null;
             if(request != null){
                 request.lastUpdateId = -1000;
+                //it's replaced in unitRequests below, so the update check would never invalidate or remove it
+                request.invalidated = true;
+                PathRequest old = request;
+                queue.post(() -> threadPathRequests.remove(old));
+
+                FieldCache current = null;
+                try{
+                    current = fields.get(FieldIndex.get(request.destination, costId, team));
+                }catch(Exception ignored){
+                }
+
+                if(current != null && current.frontier.isEmpty()){
+                    previousField = current;
+                }else if(request.oldCache != null){
+                    previousField = request.oldCache;
+                }else{
+                    previousField = current;
+                }
             }
 
             //queue new request.
             unitRequests.put(unit, request = new PathRequest(unit, team, costId, destPos));
+            request.oldCache = previousField;
 
             PathRequest f = request;
+            request.lastRecomputeTime = Time.millis();
 
             //on the pathfinding thread: initialize the request
             queue.post(() -> {
@@ -1314,6 +1357,9 @@ public class ControlPathfinder implements Runnable{
     }
 
     private void recalculatePath(ControlPathfinder.PathRequest request){
+        //the unit stopped using this request after it was queued
+        if(request.invalidated) return;
+
         initializePathRequest(request, request.team, request.costId, request.unit.tileX(), request.unit.tileY(), request.destination % wwidth, request.destination / wwidth);
     }
 
@@ -1360,7 +1406,8 @@ public class ControlPathfinder implements Runnable{
         return true;
     }
 
-    /** @return 0 if nothing was hit, otherwise the packed coordinates. This is an internal function and will likely be moved - do not use!*/
+    /** @deprecated removed upstream in 160; kept for 159 mod compatibility. @return 0 if nothing was hit, otherwise the packed coordinates. */
+    @Deprecated
     public static int raycastFast(int team, PathCost type, int x1, int y1, int x2, int y2){
         int ww = world.width(), wh = world.height();
         int x = x1, dx = Math.abs(x2 - x), sx = x < x2 ? 1 : -1;
@@ -1587,23 +1634,25 @@ public class ControlPathfinder implements Runnable{
                                     for(var otherRequest : threadPathRequests){
                                         if(otherRequest.destination == request.destination){
                                             otherRequest.oldCache = field;
-
-                                            if(otherRequest != request){
-                                                queue.post(() -> recalculatePath(otherRequest));
-                                            }
+                                            requestsToRecalculate.add(otherRequest);
                                         }
                                     }
 
-                                    //the recalculation is done next update, so multiple path requests in the same batch don't end up removing and recalculating the field multiple times.
-                                    queue.post(() -> recalculatePath(request));
+                                    requestsToRecalculate.add(request);
                                     //it has been processed.
                                     it.remove();
                                 }
                             }else{ //there's no field, presumably because a previous request already invalidated it.
-                                queue.post(() -> recalculatePath(request));
+                                requestsToRecalculate.add(request);
                                 it.remove();
                             }
                         }
+
+                        //the recalculation is done next update, so multiple path requests in the same batch don't end up removing and recalculating the field multiple times.
+                        for(var request : requestsToRecalculate){
+                            queue.post(() -> recalculatePath(request));
+                        }
+                        requestsToRecalculate.clear();
                     }
 
                     //each update time (not total!) no longer than maxUpdate

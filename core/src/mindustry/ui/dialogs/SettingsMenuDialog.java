@@ -21,9 +21,8 @@ import mindustry.core.*;
 import mindustry.ctype.*;
 import mindustry.game.EventType.*;
 import mindustry.gen.*;
-import mindustry.graphics.*;
 import mindustry.input.*;
-import mindustry.type.Planet;
+import mindustry.type.*;
 import mindustry.ui.*;
 import mindustry.ui.news.NewsSettings;
 
@@ -252,10 +251,9 @@ public class SettingsMenuDialog extends BaseDialog{
 
             t.row();
 
-            t.button("@data.export", Icon.upload, style, () -> FileChooser.export("mindustry-data-export", "zip", file -> {
-                exportData(file);
-                ui.showInfo("@data.exported");
-            })).marginLeft(4);
+            t.button("@data.export", Icon.upload, style, () -> {
+                FileChooser.export("mindustry-data-export", "zip", this::exportData);
+            }).marginLeft(4);
 
             t.row();
 
@@ -269,7 +267,7 @@ public class SettingsMenuDialog extends BaseDialog{
                 }catch(IllegalArgumentException e){
                     ui.showErrorMessage("@data.invalid");
                 }catch(Exception e){
-                    e.printStackTrace();
+                    Log.err(e);
                     if(e.getMessage() == null || !e.getMessage().contains("too short")){
                         ui.showException(e);
                     }else{
@@ -289,16 +287,7 @@ public class SettingsMenuDialog extends BaseDialog{
                 if(settings.getDataDirectory().child("crashes").list().length == 0 && !settings.getDataDirectory().child("last_log.txt").exists()){
                     ui.showInfo("@crash.none");
                 }else{
-                    if(ios){
-                        Fi logs = tmpDirectory.child("logs.txt");
-                        logs.writeString(getLogs());
-                        platform.shareFile(logs);
-                    }else{
-                        FileChooser.export("logs", "txt", file -> {
-                            file.writeBytes(getLogs().getBytes(Strings.utf8));
-                            app.post(() -> ui.showInfo("@crash.exported"));
-                        });
-                    }
+                    FileChooser.export("logs", "txt", file -> file.writeString(getLogs()));
                 }
             }).marginLeft(4);
         });
@@ -432,12 +421,6 @@ public class SettingsMenuDialog extends BaseDialog{
                 platform.updateLobby();
                 return i + "";
             });
-
-            if(!Version.modifier.contains("beta")){
-                game.checkPref("steampublichost", false, i -> {
-                    platform.updateLobby();
-                });
-            }
         }
 
         Runnable newsSettingsChanged = () -> Core.app.post(() -> {
@@ -466,7 +449,7 @@ public class SettingsMenuDialog extends BaseDialog{
 
         graphics.sliderPref("screenshake", 4, 0, 8, i -> (i / 4f) + "x");
 
-        graphics.sliderPref("bloomintensity", 6, 0, 16, i -> (int)(i/4f * 100f) + "%");
+        graphics.sliderPref("bloomintensity", 6, 0, 16, i -> (int)(i / 4f * 100f) + "%");
         graphics.sliderPref("bloomblur", 2, 1, 16, i -> i + "x");
 
         graphics.sliderPref("fpscap", 240, 10, 245, 5, s -> {
@@ -555,10 +538,6 @@ public class SettingsMenuDialog extends BaseDialog{
         graphics.checkPref("showweather", true);
         graphics.checkPref("animatedwater", true);
 
-        if(Shaders.shield != null){
-            graphics.checkPref("animatedshields", true);
-        }
-
         graphics.checkPref("bloom", true, val -> renderer.toggleBloom(val));
 
         graphics.checkPref("pixelate", false, val -> {
@@ -584,6 +563,7 @@ public class SettingsMenuDialog extends BaseDialog{
 
         graphics.checkPref("skipcoreanimation", false);
         graphics.checkPref("hidedisplays", false);
+        graphics.checkPref("logiclocalization", true);
 
         if(OS.isMac){
             graphics.checkPref("macnotch", false);
@@ -593,7 +573,11 @@ public class SettingsMenuDialog extends BaseDialog{
             Core.settings.put("swapdiagonal", false);
         }
 
-        dev.checkPref("console", false);
+        dev.checkPref("console", false, val -> {
+            if(val == false && ui.consolefrag != null){
+                ui.consolefrag.close();
+            }
+        });
         dev.checkPref("drawhitboxes", false);
         dev.checkPref("showperformance", false);
 
@@ -843,19 +827,14 @@ public class SettingsMenuDialog extends BaseDialog{
 
             @Override
             public void add(SettingsTable table){
-                CheckBox box = new CheckBox(title);
-
-                box.update(() -> box.setChecked(settings.getBool(name)));
-
-                box.changed(() -> {
-                    settings.put(name, box.isChecked());
+                Table box = Elems.check(title, () -> settings.getBool(name), value -> {
+                    settings.put(name, value);
                     if(changed != null){
-                        changed.get(box.isChecked());
+                        changed.get(value);
                     }
                 });
 
-                box.left();
-                addDesc(table.add(box).left().padTop(3f).get());
+                addDesc(table.add(box).minWidth(Math.min(500f, Core.graphics.getWidth() / 1.2f / Scl.scl(1f))).fillX().height(45f).left().padTop(7f).get());
                 table.row();
             }
         }
@@ -896,7 +875,7 @@ public class SettingsMenuDialog extends BaseDialog{
 
                 slider.change();
 
-                addDesc(table.stack(slider, content).width(Math.min(Core.graphics.getWidth() / 1.2f, 460f)).left().padTop(4f).get());
+                addDesc(table.stack(slider, content).width(Math.min(Core.graphics.getWidth() / 1.2f / Scl.scl(1f), 500f)).left().padTop(4f).get());
                 table.row();
             }
         }

@@ -70,6 +70,10 @@ public class ForceFieldAbility extends Ability{
 
     ForceFieldAbility(){}
 
+    public float scaledMax(Unit unit){
+        return max * Vars.state.rules.unitHealth(unit.team);
+    }
+
     @Override
     public void addStats(Table t){
         super.addStats(t);
@@ -91,11 +95,11 @@ public class ForceFieldAbility extends Ability{
             breakSound.at(unit.x, unit.y);
         }
 
-        wasBroken = unit.shield <= 0f;
-
-        if(unit.shield < max){
+        if(unit.shield < scaledMax(unit)){
             unit.shield += Time.delta * regen;
         }
+
+        wasBroken = unit.shield <= 0f;
 
         alpha = Math.max(alpha - Time.delta/10f, 0f);
 
@@ -116,7 +120,7 @@ public class ForceFieldAbility extends Ability{
 
         //self-destructing units can have a shield on death
         if(unit.shield > 0f && !wasBroken){
-            Fx.shieldBreak.at(unit.x, unit.y, radius, unit.type.shieldColor(unit), this);
+            Fx.shieldBreak.at(unit.x, unit.y, radius, unit.type.shieldColor(unit), sides);
             breakSound.at(unit.x, unit.y);
         }
     }
@@ -144,12 +148,12 @@ public class ForceFieldAbility extends Ability{
 
     @Override
     public void displayBars(Unit unit, Table bars){
-        bars.add(new Bar("stat.shieldhealth", Pal.accent, () -> unit.shield / max)).row();
+        bars.add(new Bar("stat.shieldhealth", Pal.accent, () -> unit.shield / scaledMax(unit))).row();
     }
 
     @Override
     public void created(Unit unit){
-        unit.shield = max;
+        unit.shield = scaledMax(unit);
     }
 
     public void checkRadius(Unit unit){

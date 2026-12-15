@@ -37,7 +37,6 @@ import static arc.scene.actions.Actions.*;
 import static mindustry.Vars.*;
 
 public class UI implements ApplicationListener, Loadable{
-
     private static final StringBuilder buffer = new StringBuilder();
     public static String billions, millions, thousands;
 
@@ -88,7 +87,8 @@ public class UI implements ApplicationListener, Loadable{
     public CampaignCompleteDialog campaignComplete;
     public CampaignRulesDialog campaignRules;
 
-    public IntMap<Dialog> followUpMenus;
+    /** Legacy follow-up menu dialogs, see {@link #showFollowUpMenu}. */
+    public IntMap<Dialog> followUpMenus = new IntMap<>();
 
     public Cursor drillCursor, unloadCursor, targetCursor, repairCursor;
 
@@ -237,7 +237,6 @@ public class UI implements ApplicationListener, Loadable{
         fullText = new FullTextDialog();
         campaignComplete = new CampaignCompleteDialog();
         campaignRules = new CampaignRulesDialog();
-        followUpMenus = new IntMap<>();
 
         Group group = Core.scene.root;
 
@@ -335,9 +334,11 @@ public class UI implements ApplicationListener, Loadable{
             }});
         }else{
             new Dialog(titleText){{
-                cont.margin(30).add(text).padRight(6f);
+                cont.image().width(400f).pad(2).height(4f).color(Pal.accent);
+                cont.row();
+                cont.add(text).row();
                 TextFieldFilter filter = numbers ? TextFieldFilter.digitsOnly : (f, c) -> true;
-                TextField field = cont.field(def, t -> {}).size(330f, 50f).get();
+                TextField field = cont.field(def, t -> {}).size(400f, 50f).get();
                 field.setMaxLength(textLength);
                 field.setFilter(filter);
                 buttons.defaults().size(120, 54).pad(4);
@@ -419,8 +420,9 @@ public class UI implements ApplicationListener, Loadable{
         table.touchable = Touchable.disabled;
         table.setFillParent(true);
         if(cinfo.visible && !state.isMenu()) table.marginTop(cinfo.getPrefHeight() / Scl.scl() / 2);
-        table.update(() -> {
+        table.visible(() -> {
             if(state.isMenu()) table.remove();
+            return ui.hudfrag.shown;
         });
         table.actions(Actions.delay(duration * 0.9f), Actions.fadeOut(duration * 0.1f, Interp.fade), Actions.remove());
         table.top().table(Styles.black3, t -> t.margin(4).add(info).style(Styles.outlineLabel)).padTop(10);
@@ -442,11 +444,12 @@ public class UI implements ApplicationListener, Loadable{
         }
         table.setFillParent(true);
         table.touchable = Touchable.disabled;
-        table.update(() -> {
+        table.visible(() -> {
             if(state.isMenu()){
                 table.remove();
                 if(id != null) popups.remove(id);
             }
+            return ui.hudfrag.shown;
         });
         table.actions(Actions.delay(duration), Actions.remove(), Actions.run(() -> { if(id != null) popups.remove(id); }));
         table.align(align).table(Styles.black3, t -> t.margin(4).add(info).style(Styles.outlineLabel)).pad(top, left, bottom, right);
@@ -673,7 +676,8 @@ public class UI implements ApplicationListener, Loadable{
         dialog.show();
     }
 
-    // TODO REPLACE INTEGER WITH arc.fun.IntCons(int, T) or something like that.
+    //region legacy menu API, removed upstream in 160; kept so 159 mods (and scripts) using ui.showMenu keep working
+
     public Dialog newMenuDialog(String title, String message, String[][] options, Cons2<Integer, Dialog> buttonListener){
         return new Dialog(title){{
             setFillParent(true);
@@ -747,6 +751,8 @@ public class UI implements ApplicationListener, Loadable{
         if(!followUpMenus.containsKey(menuId)) return;
         followUpMenus.remove(menuId).hide();
     }
+
+    //endregion
 
     /**
      * Finds all :name: in a string and replaces them with the icon, if such exists.

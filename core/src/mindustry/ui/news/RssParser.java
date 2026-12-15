@@ -139,11 +139,14 @@ public class RssParser{
     private static long parseDate(String raw){
         if(raw == null || raw.isEmpty()) return 0L;
         String s = clean(raw);
-        for(DateFormat f : dateFormats){
-            try{
-                Date d = f.parse(s);
-                if(d != null) return d.getTime();
-            }catch(ParseException ignored){}
+        //SimpleDateFormat is not thread-safe, and feeds are fetched on several HTTP threads at once
+        synchronized(dateFormats){
+            for(DateFormat f : dateFormats){
+                try{
+                    Date d = f.parse(s);
+                    if(d != null) return d.getTime();
+                }catch(Exception ignored){}
+            }
         }
         return 0L;
     }

@@ -27,9 +27,11 @@ import java.util.concurrent.*;
 import static mindustry.Vars.*;
 
 public class ArcNetProvider implements NetProvider{
+    //Delta: large buffers so truecolor canvas payloads fit in one packet
     private static final int netObjectBufferBytes = maxNetworkPacketBytes;
     private static final int netPacketScratchBytes = maxNetworkPacketBytes;
-    
+    public static final int clientReadBufferSize = maxNetworkPacketBytes;
+
     final Client client;
     final Prov<DatagramPacket> packetSupplier = () -> new DatagramPacket(new byte[512], 512);
 
@@ -62,7 +64,7 @@ public class ArcNetProvider implements NetProvider{
             packetSpamLimit = Config.packetSpamLimit.num();
         });
 
-        client = new Client(netObjectBufferBytes, netObjectBufferBytes, new PacketSerializer()){
+        client = new Client(netObjectBufferBytes, clientReadBufferSize, new PacketSerializer()){
             @Override
             public void handleNetException(ArcNetException e){
                 //allow occasional UDP network errors
@@ -110,7 +112,8 @@ public class ArcNetProvider implements NetProvider{
             }
         });
 
-        server = new Server(netObjectBufferBytes, netObjectBufferBytes, new PacketSerializer());
+        //include extra 16kb headroom for when the write buffer is full
+        server = new Server(clientReadBufferSize + 16_000, netObjectBufferBytes, new PacketSerializer());
         server.setMulticast(multicastGroup, multicastPort);
         server.setDiscoveryHandler((address, handler) -> {
             ByteBuffer buffer = NetworkIO.writeServerData();
@@ -426,6 +429,7 @@ public class ArcNetProvider implements NetProvider{
 
         @Override
         public void sendStream(Streamable stream){
+            //listeners are processed in the order they're added and each reads into the buffer greedily before the next gets a turn, so concurrent streams are sent in FIFO order
             connection.addListener(new InputStreamSender(stream.stream, 1024){
                 int id;
 

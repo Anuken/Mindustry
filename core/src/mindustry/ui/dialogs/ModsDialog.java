@@ -5,6 +5,7 @@ import arc.files.*;
 import arc.func.*;
 import arc.graphics.*;
 import arc.graphics.g2d.*;
+import arc.input.*;
 import arc.scene.*;
 import arc.scene.style.*;
 import arc.scene.ui.TextButton.*;
@@ -15,6 +16,8 @@ import arc.util.*;
 import arc.util.Http.*;
 import arc.util.io.*;
 import arc.util.serialization.*;
+import arc.util.serialization.Jval.*;
+import mindustry.core.*;
 import mindustry.ctype.*;
 import mindustry.game.EventType.*;
 import mindustry.gen.*;
@@ -24,15 +27,20 @@ import mindustry.mod.Mods.*;
 import mindustry.ui.*;
 
 import java.util.*;
+import java.util.regex.*;
 
 import static mindustry.Vars.*;
 
 public class ModsDialog extends BaseDialog{
+    private static final Pattern modVersionPattern = Pattern.compile("\\[[vb](\\d+)(?:\\.(\\d+))?\\]");
+
     public ModBrowserDialog browser;
 
     protected float modImportProgress;
     protected boolean cancelledImport;
     protected BaseDialog currentContent;
+    protected BaseDialog downloads;
+    protected BaseDialog modDetails;
 
     protected float scroll = 0f;
     //only records mods that have a valid repo!
@@ -44,7 +52,14 @@ public class ModsDialog extends BaseDialog{
         super("@mods");
         addCloseButton();
 
-        buttons.button("@mods.guide", Icon.link, () -> Core.app.openURI(modGuideURL)).size(210, 64f);
+        if(mods.list().contains(LoadedMod::failed)){
+            buttons.button("@mods.restore", Icon.power, () -> {
+                mods.list().each(LoadedMod::failed, m -> mods.setEnabled(m, true));
+                setup();
+            });
+        }else{ //no room for both buttons on mobile
+            buttons.button("@mods.guide", Icon.link, () -> Core.app.openURI(modGuideURL)).size(210, 64f);
+        }
 
         if(!mobile){
             buttons.button("@mods.openfolder", Icon.link, () -> Core.app.openFolder(modDirectory.absolutePath()));
@@ -94,7 +109,11 @@ public class ModsDialog extends BaseDialog{
                 var mod = repoToMod.get(entry.repo);
                 if(mod != null){
                     modToListing.put(mod, entry);
-                    if(Strings.checkNewerSemver(entry.version, mod.meta.version)) withUpdates.add(mod);
+                    var release = entry.getMatchingRelease();
+                    //Only compare to the release that fits the current version the client is using, if one exists; don't look for updates that don't match the version
+                    if(Strings.checkNewerSemver(release == null ? entry.version : release.version, mod.meta.version)){
+                        withUpdates.add(mod);
+                    }
                 }
             }
 
@@ -160,8 +179,15 @@ public class ModsDialog extends BaseDialog{
                             if(text.startsWith("https://github.com/")) text = text.substring("https://github.com/".length());
 
                             Core.settings.put("lastmod", text);
-                            //there's no good way to know if it's a java mod here, so assume it's not
-                            githubImportMod(text, false, null, true);
+                            var listing = browser.getCachedMod(text);
+                            if(listing != null){
+                                //auto-choose release when a listing is found
+                                githubImportMod(listing);
+                            }else{
+                                //this will auto-detect whether it's java, then grab latest release unconditionally
+                                //TODO: would be nice to grab version-appropriate release but I don't want to copy-paste browser logic for this
+                                githubImportMod(text, false, null, true);
+                            }
                         });
                     }).margin(12f);
                 });
@@ -206,25 +232,30 @@ public class ModsDialog extends BaseDialog{
                             t.table(title1 -> {
                                 title1.left();
 
-                                title1.add(new BorderImage(){{
+                                title1.add(new BorderImage()).size(h - 8f).padTop(-8f).padLeft(-8f).padRight(8f).with(b -> {
                                     if(mod.iconTexture != null){
-                                        setDrawable(new TextureRegion(mod.iconTexture));
+                                        b.setDrawable(new TextureRegion(mod.iconTexture));
                                     }else{
-                                        setDrawable(Tex.nomap);
+                                        b.setDrawable(Tex.nomap);
+                                        //if the texture gets loaded with a delay, update it
+                                        b.update(() -> {
+                                            if(mod.iconTexture != null){
+                                                b.setDrawable(new TextureRegion(mod.iconTexture));
+                                                //stop updating
+                                                b.update(null);
+                                            }
+                                        });
                                     }
-                                    border(Pal.accent);
-                                }}).size(h - 8f).padTop(-8f).padLeft(-8f).padRight(8f);
+                                    b.border(Pal.accent);
+                                });
 
                                 title1.table(text -> {
                                     boolean hideDisabled = !mod.isSupported() || mod.hasUnmetDependencies() || mod.hasContentErrors();
                                     String shortDesc = mod.meta.shortDescription();
 
-                                    text.add("[accent]" + Strings.stripColors(mod.meta.displayName) + "\n" +
-                                        (shortDesc.length() > 0 ? "[lightgray]" + shortDesc + "\n" : "")
-                                        //so does anybody care about version?
-                                        //+ "[gray]v" + Strings.stripColors(trimText(item.meta.version)) + "\n"
-                                        + (mod.enabled() || hideDisabled ? "" : Core.bundle.get("mod.disabled") + ""))
-                                    .wrap().top().width(300f).growX().left();
+                                    text.add("[accent]" + Strings.stripColors(mod.meta.displayName) + "\n"
+                                        + (mod.enabled() || hideDisabled ? (shortDesc.length() > 0 ? "[lightgray]" + shortDesc : "") : Core.bundle.get(mod.failed() ? "mod.failed" : "mod.disabled")))
+                                    .ellipsis(true).top().width(300f).growX().left();
 
                                     text.row();
 
@@ -376,22 +407,22 @@ public class ModsDialog extends BaseDialog{
     }
 
     private void showMod(LoadedMod mod){
-        BaseDialog dialog = new BaseDialog(mod.meta.displayName);
+        modDetails = new BaseDialog(mod.meta.displayName);
 
-        dialog.addCloseButton();
+        modDetails.addCloseButton();
 
         if(!mobile){
-            dialog.buttons.button("@mods.openfolder", Icon.link, () -> Core.app.openFolder(mod.file.absolutePath()));
+            modDetails.buttons.button("@mods.openfolder", Icon.link, () -> Core.app.openFolder(mod.file.absolutePath()));
         }
 
         if(mod.getRepo() != null){
             boolean showImport = !mod.hasSteamID();
-            dialog.buttons.button("@mods.github.open", Icon.link, () -> Core.app.openURI("https://github.com/" + mod.getRepo()));
-            if(mobile && showImport) dialog.buttons.row();
-            if(showImport) dialog.buttons.button("@mods.browser.reinstall", Icon.download, () -> githubImportMod(mod.getRepo(), mod.isJava(), null, false));
+            modDetails.buttons.button("@mods.github.open", Icon.link, () -> Core.app.openURI("https://github.com/" + mod.getRepo()));
+            if(mobile && showImport) modDetails.buttons.row();
+            if(showImport) modDetails.buttons.button("@mods.browser.reinstall", Icon.download, () -> viewReleases(mod.getRepo(), mod.isJava(), true));
         }
 
-        dialog.cont.pane(desc -> {
+        modDetails.cont.pane(desc -> {
             desc.center();
             desc.defaults().padTop(10).left();
 
@@ -414,7 +445,7 @@ public class ModsDialog extends BaseDialog{
             if(mod.meta.description != null){
                 desc.add("@editor.description").padRight(10).color(Color.gray).top();
                 desc.row();
-                desc.add(mod.meta.description).growX().wrap().padTop(2);
+                desc.add(mod.meta.description).growX().wrap(true).padTop(2);
                 desc.row();
             }
 
@@ -425,12 +456,12 @@ public class ModsDialog extends BaseDialog{
                 desc.add(state).growX().wrap().row();
             }
 
-        }).width(400f);
+        }).width(Math.min(Core.graphics.getWidth() / Scl.scl(1f), 600f));
 
         Seq<UnlockableContent> all = Seq.with(content.getContentMap()).<Content>flatten().select(c -> c.minfo.mod == mod && c instanceof UnlockableContent u && !u.isHidden()).as();
         if(all.any()){
-            dialog.cont.row();
-            dialog.cont.button("@mods.viewcontent", Icon.book, () -> {
+            modDetails.cont.row();
+            modDetails.cont.button("@mods.viewcontent", Icon.book, () -> {
                 BaseDialog d = new BaseDialog(mod.meta.displayName);
                 d.cont.pane(cs -> {
                     int i = 0;
@@ -452,7 +483,7 @@ public class ModsDialog extends BaseDialog{
             }).size(300, 50).pad(4);
         }
 
-        dialog.show();
+        modDetails.show();
     }
 
     protected void handleMod(String repo, HttpResponse result, boolean forceEnable){
@@ -480,6 +511,8 @@ public class ModsDialog extends BaseDialog{
                 try{
                     setup();
                     ui.loadfrag.hide();
+                    if(downloads != null) downloads.hide();
+                    if(modDetails != null) modDetails.hide();
                 }catch(Throwable e){
                     ui.showException(e);
                 }
@@ -506,6 +539,81 @@ public class ModsDialog extends BaseDialog{
         }else{
             ui.showException(error);
         }
+    }
+
+    public void viewReleases(String repo, boolean isJava, boolean reinstall){
+        BaseDialog load = new BaseDialog("");
+        load.cont.add("[accent]" + Core.bundle.get("mods.browser.fetching"));
+        load.show();
+        Http.get(ghApi + "/repos/" + repo + "/releases", res -> {
+            var json = Jval.read(res.getResultAsString());
+            JsonArray releases = json.asArray();
+
+            Core.app.post(() -> {
+                load.hide();
+
+                if(releases.size == 0){
+                    if(reinstall && !isJava){
+                        githubImportMod(repo, isJava, null, false);
+                    }else{
+                        ui.showInfo("@mods.browser.noreleases");
+                    }
+                }else{
+                    downloads = new BaseDialog("@mods.browser.releases");
+                    downloads.cont.pane(p -> {
+                        if(reinstall && !isJava){
+                            p.table(((TextureRegionDrawable)Tex.whiteui).tint(Pal.darkestGray), t -> {
+                                t.add("@mods.browser.current").top().left().growX().wrap().pad(5f).padBottom(15f);
+                                t.row();
+                                t.table(b -> {
+                                    b.defaults().size(150f, 54f).pad(2f);
+                                    b.button("@mods.github.open", Icon.link, () -> Core.app.openURI("https://github.com/" + repo));
+                                    b.button("@mods.browser.add", Icon.download, () -> githubImportMod(repo, isJava, null, false));
+                                }).right();
+                            }).margin(5f).growX().pad(5f);
+                            p.row();
+                        }
+
+                        for(int j = 0; j < releases.size; j++){
+                            var release = releases.get(j);
+
+                            int index = j;
+                            p.table(((TextureRegionDrawable)Tex.whiteui).tint(Pal.darkestGray), t -> {
+                                t.add("[accent]" + release.getString("name") + (index == 0 ? " " + Core.bundle.get("mods.browser.latest") : "")).top().left().growX().wrap().pad(5f);
+                                t.row();
+                                t.add((release.getString("published_at")).substring(0, 10).replaceAll("-", "/")).top().left().growX().wrap().pad(5f).color(Color.gray);
+                                t.row();
+                                t.table(b -> {
+                                    b.defaults().size(150f, 54f).pad(2f);
+                                    b.button("@mods.github.open-release", Icon.link, () -> Core.app.openURI(release.getString("html_url")));
+                                    b.button("@mods.browser.add", Icon.download, () -> {
+                                        String releaseUrl = release.getString("url");
+                                        githubImportMod(repo, isJava, releaseUrl.substring(releaseUrl.lastIndexOf("/") + 1), true);
+                                    });
+                                }).right();
+                            }).margin(5f).growX().pad(5f);
+
+                            if(j < releases.size - 1) p.row();
+                        }
+                    }).width(500f).scrollX(false).fillY();
+                    downloads.buttons.button("@back", Icon.left, () -> {
+                        downloads.clear();
+                        downloads.hide();
+                    }).size(150f, 54f).pad(2f);
+                    downloads.keyDown(KeyCode.escape, downloads::hide);
+                    downloads.keyDown(KeyCode.back, downloads::hide);
+                    downloads.show();
+                }
+            });
+        }, t -> Core.app.post(() -> {
+            showModError(t);
+            load.hide();
+        }));
+    }
+
+    public void githubImportMod(ModListing mod){
+        var matchingRelease = mod.getMatchingRelease();
+        githubImportMod(mod.repo, mod.hasJava, matchingRelease == null ? null : matchingRelease.id, true);
     }
 
     public void githubImportMod(String repo, boolean isJava, boolean forceEnable){
@@ -597,5 +705,53 @@ public class ModsDialog extends BaseDialog{
                 }
             }, this::importFail);
         }
+    }
+
+    /** @return {major, minor} parsed from a leading/trailing "[v{major}]" or "[v{major}.{minor}]" tag, or null if none is found at either end (or the numbers are unparseable). */
+    public static @Nullable int[] parseVersionTag(String str){
+        if(str == null) return null;
+
+        Matcher m = modVersionPattern.matcher(str);
+        while(m.find()){
+            if(m.start() == 0 || m.end() == str.length()){
+                int major = Strings.parseInt(m.group(1));
+                //any major version below 15 is likely a major-version tag like [v7] and should be ignored
+                if(major == Integer.MIN_VALUE || major < 15) return null;
+                int minor = m.group(2) != null ? Strings.parseInt(m.group(2)) : 0;
+                if(minor == Integer.MIN_VALUE) return null;
+                return new int[]{major, minor};
+            }
+        }
+        return null;
+    }
+
+    public static @Nullable int[] parseVersion(String str){
+        if(str == null || str.isEmpty()) return null;
+
+        int dot = str.indexOf('.');
+        String majorStr = dot == -1 ? str : str.substring(0, dot);
+        String minorStr = dot == -1 ? null : str.substring(dot + 1);
+
+        if(majorStr.isEmpty() || (dot != -1 && (minorStr.isEmpty() || str.indexOf('.', dot + 1) != -1))) return null;
+
+        int major = Strings.parseInt(majorStr);
+        if(major == Integer.MIN_VALUE) return null;
+        int minor = minorStr != null ? Strings.parseInt(minorStr) : 0;
+        if(minor == Integer.MIN_VALUE) return null;
+
+        return new int[]{major, minor};
+    }
+
+    /** @return whether the specified release name and its tags match the current game build (e.g. "Bingus Mod [v160]" should only match build 160) */
+    public static boolean matchesGameVersion(String releaseTitle){
+        return matchesGameVersion(parseVersionTag(releaseTitle));
+    }
+
+    public static boolean matchesGameVersion(@Nullable int[] tag){
+        //version not specified, matches anything.
+        if(tag == null) return true;
+        //must match exactly; custom builds (-1) do not match.
+        //for revisions, either match if the revision is unspecified (v160 -> matches ALL 160.x builds), OR, if it is specified, match the exact version (the mod author must have had a good reason for it)
+        return Version.build == tag[0] && (tag[1] == 0 || Version.revision == tag[1]);
     }
 }
