@@ -31,6 +31,19 @@ public class IOSLauncher extends IOSApplication.Delegate{
     @Override
     protected IOSApplication createApplication(){
 
+        // Set initial idle timer state
+        if(state == null || !state.isPlaying()){
+            UIApplication.getSharedApplication().setIdleTimerDisabled(false);
+        }
+        //keep the device from dimming or locking when the game is being played
+        Events.on(StateChangeEvent.class, event -> {
+            if(state != null && state.isPlaying()){
+                UIApplication.getSharedApplication().setIdleTimerDisabled(true);
+            }else{
+                UIApplication.getSharedApplication().setIdleTimerDisabled(false);
+            }
+        });
+
         if(UIDevice.getCurrentDevice().getUserInterfaceIdiom() == UIUserInterfaceIdiom.Pad){
             Scl.setAddition(0.5f);
         }else{

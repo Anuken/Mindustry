@@ -8,6 +8,8 @@ import android.net.*;
 import android.os.*;
 import android.os.Build.*;
 import android.telephony.*;
+import android.view.WindowManager;
+
 import arc.*;
 import arc.backend.android.*;
 import arc.files.*;
@@ -51,6 +53,19 @@ public class AndroidLauncher extends AndroidApplication{
         });
 
         super.onCreate(savedInstanceState);
+
+        //keep the device from dimming or locking when the game is being played
+        Events.on(StateChangeEvent.class, event -> {
+            runOnUiThread(() -> {
+                // set flag. Null check is here because state is null at boot
+                if(state != null && state.isPlaying()){
+                    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }else{ // remove flag
+                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }
+            });
+        });
+
         if(doubleScaleTablets && isTablet(this)){
             Scl.setAddition(0.5f);
         }
