@@ -633,7 +633,12 @@ public class SettingsMenuDialog extends BaseDialog{
 
         //entries like '../x.jar' would be written outside the data directory
         zipped.walk(f -> {
-            if(DataAsset.validPath(f.path())) f.copyTo(base.child(f.path()));
+            if(DataAsset.validPath(f.path())){
+                Fi target = base.child(f.path());
+                //delete in case of read-only file
+                if(!target.isDirectory()) target.delete();
+                f.copyTo(target);
+            }
         });
         dest.delete();
 
