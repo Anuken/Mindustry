@@ -57,6 +57,11 @@ public class Predict{
     }
 
     public static Vec2 intercept(Position src, Position dst, BulletType bullet){
+        //bullets that steer towards the aim position must be aimed directly at the target; since the aim position is updated in flight, leading it would make them miss
+        //bullets with no speed (e.g. missile spawners) can't be predicted
+        if(bullet.followAimSpeed > 0f || bullet.speed < 0.01f){
+            return vresult.set(dst);
+        }
         return intercept(src, dst, 0f, 0f, bullet.keepVelocity, bullet.speed);
     }
 

@@ -472,7 +472,10 @@ public class BulletType extends Content implements Cloneable{
             build.heal(healPercent / 100f * build.maxHealth + healAmount);
             healSound.at(build, 1f + Mathf.range(0.1f), healSoundVolume);
 
-            hit(b);
+            //indirect hits (lasers) originate at the bullet's position, not the building
+            if(direct){
+                hit(b);
+            }
         }else if(build.team != b.team && direct){
             hit(b);
 
