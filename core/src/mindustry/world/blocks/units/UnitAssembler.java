@@ -705,6 +705,12 @@ public class UnitAssembler extends PayloadBlock{
         }
 
         @Override
+        public Object senseObject(LAccess sensor){
+            if(sensor == LAccess.config) return unit();
+            return super.senseObject(sensor);
+        }
+
+        @Override
         public double sense(LAccess sensor){
             if(sensor == LAccess.progress) return progress;
             return super.sense(sensor);
