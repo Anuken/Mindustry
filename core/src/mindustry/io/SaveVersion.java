@@ -133,7 +133,7 @@ public abstract class SaveVersion extends SaveFileReader{
             "saved", Time.millis(),
             "playtime", headless ? 0 : control.saves.getTotalPlaytime(),
             "build", Version.build,
-            "mapname", state.map.name(),
+            "mapname", result.get("name", state.map.name()), //prefer existing map names, and fall back to state.map.name() only when it isn't named
             "wave", state.wave,
             "tick", state.tick,
             "wavetime", state.wavetime,
