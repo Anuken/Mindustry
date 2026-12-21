@@ -141,7 +141,7 @@ public class AndroidLauncher extends AndroidApplication{
                         }
 
                         addResultListener(i -> startActivityForResult(intent, i), (code, in) -> {
-                            if(code == Activity.RESULT_OK && in != null && in.getData() != null){
+                            if(code == Activity.RESULT_OK && in != null && (in.getData() != null || in.getClipData() != null)){
                                 Uri[] uris;
                                 if(in.getClipData() != null){
                                     uris = new Uri[in.getClipData().getItemCount()];
