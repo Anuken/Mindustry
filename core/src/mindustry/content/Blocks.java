@@ -3594,6 +3594,8 @@ public class Blocks{
             moveWhileCharging = false;
             accurateDelay = false;
             shootSound = Sounds.shootLancer;
+            scaledSoundPitch = true;
+            scaledEffectLife = true;
             coolant = consumeCoolant(0.2f);
             chargeSound = Sounds.chargeLancer;
 
