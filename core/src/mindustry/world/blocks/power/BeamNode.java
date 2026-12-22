@@ -99,7 +99,7 @@ public class BeamNode extends PowerBlock{
             );
 
             if(dest != null){
-                Drawf.square(dest.x, dest.y, dest.block.size * tilesize/2f + 2.5f, 0f);
+                Drawf.square(dest.x, dest.y, (dest.block.size * tilesize/2f + 0.8f) * Mathf.sqrt2, 0f);
             }
         }
     }
