@@ -23,12 +23,12 @@ public class DefenderAI extends AIController{
     public void updateTargeting(){
         if(retarget()) target = findTarget(unit.x, unit.y, unit.range(), true, true);
     }
-    
+
     @Override
     public Teamc findTarget(float x, float y, float range, boolean air, boolean ground){
 
         //Sort by max health and closer target.
-        var result = Units.closest(unit.team, x, y, Math.max(range, 400f), u -> !u.dead() && u.type != unit.type && u.targetable(unit.team) && u.playerControllable(),
+        var result = Units.closest(unit.team, x, y, Math.max(range, 400f), u -> !u.dead() && u.type != unit.type && !(u.controller() instanceof DefenderAI) && u.targetable(unit.team) && u.playerControllable(),
             (u, tx, ty) -> -u.maxHealth + Mathf.dst2(u.x, u.y, tx, ty) / 6400f);
         if(result != null) return result;
 
