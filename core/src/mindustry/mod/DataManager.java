@@ -21,6 +21,8 @@ public class DataManager{
     private ObjectMap<DataAssetType, Seq<DataAsset>> assets = new ObjectMap<>();
     private Seq<DataAsset> orderedAssets = new Seq<>();
     private Seq<DataAsset> orderedExternalAssets = new Seq<>();
+    /** Balance patches enabled by the player, applied before everything else. These are not part of the map, so they are never written to saves. */
+    private Seq<PatchAsset> balancePatches = new Seq<>();
 
     public @Nullable String getAudioName(Fi file){
         return file == null ? null : soundLoader.getName(file);
@@ -28,9 +30,24 @@ public class DataManager{
 
     public void reloadContent(boolean reloadArrays){
 
-        patcher.apply(getPatches(), getContent(), reloadArrays);
+        applyPatches(reloadArrays);
 
         rebuildOrderedAssets();
+    }
+
+    private void applyPatches(boolean reloadArrays){
+        var patches = getPatches();
+        if(balancePatches.isEmpty()){
+            patcher.apply(patches, getContent(), reloadArrays);
+            return;
+        }
+
+        var all = getAllPatches();
+        patcher.apply(all, getContent(), reloadArrays);
+
+        //the patcher removes patches that are not meant for the current planet
+        balancePatches.removeAll(p -> !all.contains(p, true));
+        patches.removeAll(p -> !all.contains(p, true));
     }
 
     public void regenerateContentSprites(boolean forcePack){
@@ -176,7 +193,7 @@ public class DataManager{
         if(patches != getPatches()) getPatches().set(patches);
 
         patcher.unapply();
-        patcher.apply(patches, getContent());
+        applyPatches(true);
 
         rebuildOrderedAssets();
     }
@@ -216,7 +233,12 @@ public class DataManager{
     public void load(Seq<DataAsset> newAssets){
         unload(); //if already loaded
 
-        if(newAssets.isEmpty()) return;
+        //clients use the balance patches of the server, and the editor should only be affected by the assets of the map
+        if(!Vars.net.client() && (Vars.editor == null || !Vars.editor.isLoading())){
+            balancePatches.set(Vars.balance.createAssets());
+        }
+
+        if(newAssets.isEmpty() && balancePatches.isEmpty()) return;
 
         for(var asset : newAssets){
             assets.get(asset.getType(), Seq::new).add(asset);
@@ -229,7 +251,7 @@ public class DataManager{
             packer.pack(getImages());
         }
 
-        patcher.apply(getPatches(), getContent());
+        applyPatches(true);
 
         rebuildOrderedAssets();
     }
@@ -243,6 +265,7 @@ public class DataManager{
         soundLoader.unload();
 
         assets.clear();
+        balancePatches.clear();
         orderedAssets.clear();
         orderedExternalAssets.clear();
     }
@@ -268,6 +291,11 @@ public class DataManager{
 
     public Seq<DataAsset> getAllAssets(){
         return orderedAssets;
+    }
+
+    /** @return all assets that clients need, including balance patches, which are not in {@link #getAllAssets()}. */
+    public Seq<DataAsset> getNetworkAssets(){
+        return new Seq<DataAsset>().addAll(balancePatches).addAll(orderedAssets);
     }
 
     public boolean hasAssetPath(DataAssetType type, String path){
@@ -310,6 +338,11 @@ public class DataManager{
 
     public Seq<PatchAsset> getPatches(){
         return getAssets(DataAssetType.patch);
+    }
+
+    /** @return a copy of all applied patches in order, including balance patches. */
+    public Seq<PatchAsset> getAllPatches(){
+        return balancePatches.copy().addAll(getPatches());
     }
 
     public Seq<MusicAsset> getMusic(){

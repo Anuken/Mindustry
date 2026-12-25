@@ -1,0 +1,182 @@
+package mindustry.mod.balance;
+
+import arc.*;
+import arc.graphics.*;
+import arc.scene.event.*;
+import arc.scene.ui.*;
+import arc.scene.ui.layout.*;
+import arc.struct.*;
+import arc.util.*;
+import mindustry.gen.*;
+import mindustry.graphics.*;
+import mindustry.ui.*;
+import mindustry.ui.dialogs.*;
+
+import static mindustry.Vars.*;
+
+public class BalanceDialog extends BaseDialog{
+    private static final String feedbackURL = "https://github.com/Mindustry-Balancing/Balance-Patches";
+
+    /** Whether the list was downloaded since the game was started. */
+    private boolean refreshed;
+    private TextField searchField;
+    private @Nullable String searchString, categoryFilter;
+    private Table list, categories;
+    private Cell<ScrollPane> categoryCell;
+
+    public BalanceDialog(){
+        super("@balance"); //title is not displayed
+
+        shown(() -> {
+            searchString = null;
+            categoryFilter = null;
+            searchField.setText("");
+            rebuildButtons();
+            rebuildCategories();
+            rebuild();
+            if(!refreshed || balance.all().isEmpty()) downloadPatches();
+        });
+
+        makeButtonOverlay();
+        titleTable.remove();
+
+        addCloseListener();
+        rebuildButtons();
+        onResize(this::rebuildButtons);
+
+        Table top = new Table();
+        top.defaults().height(50f).pad(4f);
+        top.table(Styles.grayPanel, t -> {
+            t.margin(8f);
+            t.add("@balance").color(Pal.accent);
+        });
+        top.add().growX();
+        top.button("@balance.feedback", Icon.link, Styles.grayt, () -> Core.app.openURI(feedbackURL))
+        .marginLeft(10f).size(200f, 50f).pad(4f);
+
+        cont.top().left();
+        cont.add(top).growX().left().row();
+
+        cont.add("@balance.warning").color(Pal.accent).wrap().growX().pad(6f).row();
+
+        cont.table(search -> {
+            search.image(Icon.zoom);
+            searchField = search.field("", t -> {
+                searchString = t.length() > 0 ? t.toLowerCase() : null;
+                rebuild();
+            }).growX().get();
+            searchField.setMessageText("@search");
+        }).growX().row();
+
+        categories = new Table();
+        categoryCell = cont.pane(Styles.noBarPane, categories).scrollY(false).growX();
+        cont.row();
+
+        cont.pane(t -> list = t).scrollX(false).grow().top();
+    }
+
+    private void rebuildButtons(){
+        buttons.clearChildren();
+        buttons.defaults().size(Core.graphics.isPortrait() ? 150f : 210f, 64f);
+
+        buttons.button("@back", Icon.left, this::hide);
+        buttons.button("@balance.disableall", Icon.cancel, () -> {
+            balance.disableAll();
+            rebuild();
+        });
+        buttons.button("@balance.refresh", Icon.refresh, this::downloadPatches);
+    }
+
+    private void rebuildCategories(){
+        categories.clearChildren();
+        categories.left().defaults().height(40f).pad(2f);
+
+        Seq<String> names = new Seq<>();
+        for(BalancePatch p : balance.all()){
+            if(!p.category.isEmpty()) names.addUnique(p.category);
+        }
+        names.sort();
+
+        if(categoryFilter != null && !names.contains(categoryFilter)) categoryFilter = null;
+        //without a fixed height, this gets squashed on small screens
+        categoryCell.height(names.isEmpty() ? 0f : 44f);
+        cont.invalidateHierarchy();
+        if(names.isEmpty()) return;
+
+        addCategory("@balance.category.all", null);
+        for(String name : names){
+            addCategory(name, name);
+        }
+    }
+
+    private void addCategory(String text, @Nullable String category){
+        categories.button(text, Styles.flatTogglet, () -> {
+            categoryFilter = category;
+            rebuild();
+        }).checked(b -> Structs.eq(categoryFilter, category)).minWidth(80f).get().getLabelCell().pad(0f, 10f, 0f, 10f);
+    }
+
+    private void downloadPatches(){
+        refreshed = true;
+        ui.loadfrag.show("@balance.downloading");
+        BalancePatchLoader.load((result, complete) -> {
+            ui.loadfrag.hide();
+            balance.set(result, complete);
+            rebuildCategories();
+            rebuild();
+        }, err -> {
+            ui.loadfrag.hide();
+            ui.showException(err);
+        });
+    }
+
+    private void rebuild(){
+        list.center().top();
+        list.clearChildren();
+        list.marginBottom(70f);
+
+        Seq<BalancePatch> active = balance.active();
+        Seq<BalancePatch> sorted = balance.all().copy().sort(BalancePatch.applyOrder);
+        boolean any = false;
+
+        for(BalancePatch p : sorted){
+            if(searchString != null && !p.matches(searchString)) continue;
+            if(categoryFilter != null && !categoryFilter.equals(p.category)) continue;
+            any = true;
+
+            boolean on = balance.isEnabled(p);
+            int order = active.indexOf(p);
+
+            list.table(Styles.grayPanel, row -> {
+                row.touchable = Touchable.enabled;
+                row.left().margin(8f);
+
+                row.image(Tex.whiteui, on ? Pal.accent : Pal.gray).growY().width(4f).padRight(10f);
+                row.image(Icon.ok).size(32f).color(on ? Color.lime : Color.darkGray).padRight(10f);
+
+                row.table(info -> {
+                    info.left().defaults().left();
+                    info.add(p.author == null ? p.name : p.name + " [gray]by " + p.author).wrap().growX().row();
+                    if(p.description != null && !p.description.isEmpty()){
+                        info.add(p.description).color(Color.lightGray).wrap().growX().row();
+                    }
+                }).growX();
+
+                row.table(side -> {
+                    side.right().defaults().right();
+                    side.add("[lightgray]priority " + p.priority).row();
+                    if(on) side.add("#" + (order + 1)).color(Pal.accent);
+                }).padLeft(10f);
+
+                row.clicked(() -> {
+                    balance.toggle(p);
+                    rebuild();
+                });
+            }).growX().minHeight(70f).pad(3f).row();
+        }
+
+        if(!any){
+            list.add("@balance.none").pad(20f);
+        }
+    }
+}

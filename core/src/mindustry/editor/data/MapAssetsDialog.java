@@ -211,7 +211,7 @@ public class MapAssetsDialog extends BaseDialog{
                                 var prev = state.data.getAllAssets().copy();
                                 prev.addAll(results);
                                 prev.sort();
-                                state.data.load(prev);
+                                editor.load(() -> state.data.load(prev));
                                 if(state.data.getContent().size > 0){
                                     //TODO: packs twice (bad)
                                     state.data.regenerateContentSprites(false);

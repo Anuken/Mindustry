@@ -572,6 +572,8 @@ public class Control implements ApplicationListener, Loadable{
 
     public void playNewSector(@Nullable Sector origin, Sector sector, WorldReloader reloader, WorldParams params, @Nullable Runnable beforePlay){
         reloader.begin();
+        //generated sectors have no assets of their own, but balance patches still have to be applied
+        state.data.load(new Seq<>());
         world.loadSector(sector, params);
         state.rules.sector = sector;
         sector.info.origin = origin;

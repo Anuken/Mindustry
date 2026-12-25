@@ -145,6 +145,7 @@ public class MenuFragment{
             maps = new MobileButton(Icon.download, "@loadgame", () -> checkPlay(ui.load::show)),
             join = new MobileButton(Icon.add, "@joingame", () -> checkPlay(ui.join::show)),
             editor = new MobileButton(Icon.terrain, "@editor", () -> checkPlay(ui.maps::show)),
+            balancing = new MobileButton(Icon.file, "@balance", ui.balancing::show),
             tools = new MobileButton(Icon.settings, "@settings", ui.settings::show),
             mods = new MobileButton(Icon.book, "@mods", ui.mods::show),
             exit = new MobileButton(Icon.exit, "@quit", () -> Core.app.exit()),
@@ -165,6 +166,7 @@ public class MenuFragment{
             container.row();
 
             container.add(editor);
+            container.add(balancing);
             container.add(tools);
             container.add(mods);
             // add even custom buttons (before the exit button)
@@ -181,13 +183,15 @@ public class MenuFragment{
             container.add(join);
             container.row();
             container.add(editor);
-            container.add(tools);
+            container.add(balancing);
             container.row();
+            container.add(tools);
             container.add(mods);
+            container.row();
             // add custom buttons
             for(int i = 0; i < customs.size; i++){
                 container.add(customs.get(i));
-                if(i % 2 == 0) container.row();
+                if(i % 2 == 1) container.row();
             }
             container.add(ios ? about : exit);
         }
@@ -220,6 +224,7 @@ public class MenuFragment{
                         new MenuButton("@about.button", Icon.info, ui.about::show)
                     ),
                     new MenuButton("@editor", Icon.terrain, () -> checkPlay(ui.maps::show)), steam ? new MenuButton("@workshop", Icon.steam, platform::openWorkshop) : null,
+                    new MenuButton("@balance", Icon.file, ui.balancing::show),
                     new MenuButton("@mods", Icon.book, ui.mods::show),
                     new MenuButton("@settings", Icon.settings, ui.settings::show)
                 );

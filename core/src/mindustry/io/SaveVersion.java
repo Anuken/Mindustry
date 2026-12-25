@@ -611,9 +611,12 @@ public abstract class SaveVersion extends SaveFileReader{
     }
 
     public void writeDataPatches(DataOutput stream, boolean forceEmbed) throws IOException{
+        writeDataPatches(stream, forceEmbed, state.data.getAllAssets());
+    }
+
+    public void writeDataPatches(DataOutput stream, boolean forceEmbed, Seq<DataAsset> assets) throws IOException{
         stream.writeInt(DataPatcher.patchFormatVersion);
 
-        var assets = state.data.getAllAssets();
         stream.writeInt(assets.size);
 
         for(var asset : assets){
