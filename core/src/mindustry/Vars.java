@@ -26,6 +26,7 @@ import mindustry.logic.*;
 import mindustry.maps.Map;
 import mindustry.maps.*;
 import mindustry.mod.*;
+import mindustry.mod.balance.*;
 import mindustry.net.*;
 import mindustry.service.*;
 import mindustry.ui.*;
@@ -91,6 +92,8 @@ public class Vars implements Loadable{
     public static final String[] modJsonURLs = {"https://raw.githubusercontent.com/Anuken/MindustryMods/master/mods.json", "https://cdn.jsdelivr.net/gh/anuken/mindustrymods/mods.json"};
     /** URLs to the JSON file containing players banned from Steam. */
     public static final String[] steamBansURLs = {"https://raw.githubusercontent.com/Anuken/MindustrySteamBans/master/data.json", "https://cdn.jsdelivr.net/gh/anuken/mindustrysteambans/data.json"};
+    /** URLs to the zip file containing all official balance patches. */
+    public static final String[] balancePatchURLs = {"https://raw.githubusercontent.com/Mindustry-Balancing/Balance-Patches/automated/patches.zip", "https://cdn.jsdelivr.net/gh/Mindustry-Balancing/Balance-Patches@automated/patches.zip"};
     /** URL of the github issue report template. */
     public static final String reportIssueURL = "https://github.com/Anuken/Mindustry/issues/new?labels=bug&template=bug_report.md";
     /** list of built-in servers.*/
@@ -246,6 +249,8 @@ public class Vars implements Loadable{
     public static Fi launchIDFile;
     /** local cache of server list */
     public static Fi serverCacheFile;
+    /** local cache of balance patches */
+    public static Fi balanceCacheFile;
     /** empty map, indicates no current map */
     public static Map emptyMap;
     /** empty tile for payloads */
@@ -282,6 +287,7 @@ public class Vars implements Loadable{
     public static AvoidanceProcess avoidance;
     public static PhysicsProcess unitPhysics = new PhysicsProcess();
     public static DataAssetCache assetCache;
+    public static BalancePatches balance;
     public static GameService service = new GameService();
 
     public static Universe universe;
@@ -345,6 +351,7 @@ public class Vars implements Loadable{
         schematicDirectory = dataDirectory.child("schematics/");
         bebuildDirectory = dataDirectory.child("be_builds/");
         serverCacheFile = dataDirectory.child("server_list.json");
+        balanceCacheFile = dataDirectory.child("balance_patches.zip");
         emptyMap = new Map(new StringMap());
 
         if(tree == null) tree = new FileTree();
@@ -368,6 +375,7 @@ public class Vars implements Loadable{
         bases = new BaseRegistry();
         logicVars = new GlobalVars();
         assetCache = new DataAssetCache();
+        balance = new BalancePatches();
         javaPath =
             new Fi(OS.prop("java.home")).child("bin/java").exists() ? new Fi(OS.prop("java.home")).child("bin/java").absolutePath() :
             Core.files.local("jre/bin/java").exists() ? Core.files.local("jre/bin/java").absolutePath() : // Unix
@@ -390,6 +398,7 @@ public class Vars implements Loadable{
 
         assetCache.load();
         mods.load();
+        balance.load();
         maps.load();
     }
 

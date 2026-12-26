@@ -82,7 +82,8 @@ public abstract class SaveVersion extends SaveFileReader{
     @Override
     public void write(DataOutputStream stream, SaveOptions options) throws IOException{
         writeRegion("meta", stream, out -> writeMeta(out, options.extraTags));
-        writeRegion("patches", stream, out -> writeDataPatches(out, options.embedAssets));
+        //balance patches are not part of the map and are never saved
+        writeRegion("patches", stream, out -> writeDataPatches(out, options.embedAssets, state.data.getAllAssets()));
         writeRegion("content", stream, this::writeContentHeader);
         writeRegion("map", stream, this::writeMap);
         writeRegion("entities", stream, this::writeEntities);
@@ -167,7 +168,15 @@ public abstract class SaveVersion extends SaveFileReader{
         //for versions >= 13, rules are parsed after data patches are loaded
         if(version < 13){
             readRules(saveState);
+        }else{
+            //the requiredPlanets filter needs this, since the rules aren't read yet
+            try{
+                Planet planet = content.planet(new JsonReader().parse(saveState.ruleString).getString("planet", Planets.serpulo.name));
+                state.rules.planet = planet == null ? Planets.serpulo : planet;
+            }catch(Exception ignored){}
         }
+
+        if(saveState.context.getPlanet() != null) state.rules.planet = saveState.context.getPlanet();
 
         if(!headless){
             Tmp.v1.tryFromString(map.get("viewpos"));
@@ -559,14 +568,6 @@ public abstract class SaveVersion extends SaveFileReader{
     public void readDataPatches(DataInput stream, SaveReadState saveState) throws IOException{
         stream.readInt(); //version - ignored for now
 
-        //the requiredPlanets filter needs this, since the rules aren't read yet
-        if(headless){
-            try{
-                Planet planet = content.planet(new JsonReader().parse(saveState.ruleString).getString("planet", Planets.serpulo.name));
-                state.rules.planet = planet == null ? Planets.serpulo : planet;
-            }catch(Exception ignored){}
-        }
-
         int total = stream.readInt();
         Seq<DataAsset> assets = new Seq<>(total);
 
@@ -610,10 +611,9 @@ public abstract class SaveVersion extends SaveFileReader{
         readRules(saveState);
     }
 
-    public void writeDataPatches(DataOutput stream, boolean forceEmbed) throws IOException{
+    public void writeDataPatches(DataOutput stream, boolean forceEmbed, Seq<DataAsset> assets) throws IOException{
         stream.writeInt(DataPatcher.patchFormatVersion);
 
-        var assets = state.data.getAllAssets();
         stream.writeInt(assets.size);
 
         for(var asset : assets){

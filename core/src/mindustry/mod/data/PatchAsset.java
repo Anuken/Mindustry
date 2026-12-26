@@ -13,12 +13,17 @@ import java.util.*;
 public class PatchAsset extends DataAsset{
     private static final JsonValue emptyValue = new JsonValue("error");
 
+    /** Patch metadata, used for display, sorting and credits. */
+    public static final String[] metadataFields = {"name", "description", "author", "category", "priority"};
+
     /** Raw string value, containing original formatting. */
     public String patch = "";
     /** Parsed JSON value. Can be an empty error value if parsing failed. */
     public JsonValue json = emptyValue;
     /** True if an error was encountered. */
     public boolean error;
+    /** True if this patch is not used, because it requires a different planet. */
+    public boolean skipped;
     /** Warnings encountered during patching. */
     public Seq<String> warnings = new Seq<>();
 
@@ -29,6 +34,15 @@ public class PatchAsset extends DataAsset{
     }
 
     PatchAsset(){}
+
+    /** Sorts patches by their group: balance, map, server. balance patches are always first, server patches are always last */
+    public float getPriority(){
+        try{
+            return Jval.read(patch).getFloat("priority", 0f);
+        }catch(Throwable e){
+            return 0f;
+        }
+    }
 
     @Override
     public byte[] getData(){

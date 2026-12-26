@@ -24,6 +24,7 @@ import mindustry.maps.Map;
 import mindustry.maps.*;
 import mindustry.maps.Maps.*;
 import mindustry.mod.Mods.*;
+import mindustry.mod.balance.*;
 import mindustry.mod.data.*;
 import mindustry.net.Administration.*;
 import mindustry.net.Packets.*;
@@ -266,6 +267,7 @@ public class ServerControl implements ApplicationListener{
         dataAssetDirectory = dataDirectory.child("assets");
         dataAssetDirectory.mkdirs();
         loadDataAssets();
+        loadBalancePatches(true);
 
         //set up default shuffle mode
         try{
@@ -422,9 +424,6 @@ public class ServerControl implements ApplicationListener{
 
         dataAssets.clear();
 
-        //special folder prefix for server-loaded content. this helps avoid conflicts.
-        String prefix = "server-assets/";
-
         for(var type : DataAssetType.all){
             Fi folder = dataAssetDirectory.child(type.folder);
             folder.mkdirs();
@@ -441,7 +440,7 @@ public class ServerControl implements ApplicationListener{
                     for(Fi file : files){
                         try{
                             ContentAsset asset = (ContentAsset)type.create();
-                            asset.readOverride(prefix + file.absolutePath().substring(subfolder.absolutePath().length() + 1), file, ctype);
+                            asset.readOverride(DataAsset.serverPrefix + file.absolutePath().substring(subfolder.absolutePath().length() + 1), file, ctype);
                             dataAssets.add(asset);
                         }catch(Throwable e){
                             Log.err("Error loading content asset: " + file, e);
@@ -450,11 +449,12 @@ public class ServerControl implements ApplicationListener{
                 }
             }else{
                 Seq<Fi> files = folder.findAll(f -> type.extensions.contains(f.extension().toLowerCase(Locale.ROOT)));
+                if(type == DataAssetType.patch) files.removeAll(getBalanceFiles());
 
                 for(Fi file : files){
                     try{
                         var asset = type.create();
-                        asset.readOverride(prefix + file.absolutePath().substring(folder.absolutePath().length() + 1), file);
+                        asset.readOverride(DataAsset.serverPrefix + file.absolutePath().substring(folder.absolutePath().length() + 1), file);
                         dataAssets.add(asset);
                     }catch(Throwable e){
                         Log.err("Error loading data asset: " + file, e);
@@ -470,6 +470,34 @@ public class ServerControl implements ApplicationListener{
             if(dataAssets.count(d -> !d.isAlwaysEmbedded()) >= Short.MAX_VALUE){
                 Log.err("Warning: You have more than 32k asset files, which is above the maximum limit. Clients will not be able to connect.");
             }
+        }
+    }
+
+    /** Loads balance patches that have the same contents as these files */
+    Seq<Fi> getBalanceFiles(){
+        Fi folder = dataAssetDirectory.child("patches").child("balance");
+        folder.mkdirs();
+        return folder.findAll(f -> DataAssetType.patch.extensions.contains(f.extension().toLowerCase(Locale.ROOT)));
+    }
+
+    void loadBalancePatches(boolean startup){
+        Seq<Fi> files = getBalanceFiles();
+
+        if(files.isEmpty()){
+            balance.enableFiles(files);
+        }else if(startup){
+            //wait for the download, otherwise the first map wouldn't have any patches
+            try{
+                balance.set(BalancePatchLoader.download());
+            }catch(Throwable e){
+                err("Failed to download balance patches, using the last downloaded ones.");
+            }
+            balance.enableFiles(files);
+        }else{
+            BalancePatchLoader.fetch(patches -> {
+                balance.set(patches);
+                balance.enableFiles(files);
+            }, e -> balance.enableFiles(files));
         }
     }
 
@@ -596,7 +624,8 @@ public class ServerControl implements ApplicationListener{
 
         handler.register("reloadassets", "Reload all content/patch asset files from disk.", arg -> {
             loadDataAssets();
-            if(dataAssets.isEmpty()){
+            loadBalancePatches(false);
+            if(dataAssets.isEmpty() && getBalanceFiles().isEmpty()){
                 err("No valid asset files found.");
             }
         });

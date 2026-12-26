@@ -13,7 +13,7 @@ import mindustry.mod.data.*;
 import mindustry.net.*;
 
 public class DataManager{
-    private DataPatcher patcher = new DataPatcher();
+    DataPatcher patcher = new DataPatcher();
     private DataImagePacker packer = new DataImagePacker();
     private DataAudioLoader soundLoader = new DataAudioLoader();
     private DataBundleLoader bundleLoader = new DataBundleLoader();
@@ -21,6 +21,7 @@ public class DataManager{
     private ObjectMap<DataAssetType, Seq<DataAsset>> assets = new ObjectMap<>();
     private Seq<DataAsset> orderedAssets = new Seq<>();
     private Seq<DataAsset> orderedExternalAssets = new Seq<>();
+    private Seq<PatchAsset> balancePatches = new Seq<>();
 
     public @Nullable String getAudioName(Fi file){
         return file == null ? null : soundLoader.getName(file);
@@ -28,7 +29,7 @@ public class DataManager{
 
     public void reloadContent(boolean reloadArrays){
 
-        patcher.apply(getPatches(), getContent(), reloadArrays);
+        patcher.apply(getAllPatches(), getContent(), reloadArrays);
 
         rebuildOrderedAssets();
     }
@@ -176,7 +177,7 @@ public class DataManager{
         if(patches != getPatches()) getPatches().set(patches);
 
         patcher.unapply();
-        patcher.apply(patches, getContent());
+        patcher.apply(getAllPatches(), getContent());
 
         rebuildOrderedAssets();
     }
@@ -216,7 +217,12 @@ public class DataManager{
     public void load(Seq<DataAsset> newAssets){
         unload(); //if already loaded
 
-        if(newAssets.isEmpty()) return;
+        //clients use the patches of the server, editor only uses assets of the map
+        if(!Vars.net.client() && (Vars.editor == null || !Vars.editor.isLoading())){
+            balancePatches.set(Vars.balance.createAssets());
+        }
+
+        if(newAssets.isEmpty() && balancePatches.isEmpty()) return;
 
         for(var asset : newAssets){
             assets.get(asset.getType(), Seq::new).add(asset);
@@ -229,7 +235,7 @@ public class DataManager{
             packer.pack(getImages());
         }
 
-        patcher.apply(getPatches(), getContent());
+        patcher.apply(getAllPatches(), getContent());
 
         rebuildOrderedAssets();
     }
@@ -243,6 +249,7 @@ public class DataManager{
         soundLoader.unload();
 
         assets.clear();
+        balancePatches.clear();
         orderedAssets.clear();
         orderedExternalAssets.clear();
     }
@@ -268,6 +275,10 @@ public class DataManager{
 
     public Seq<DataAsset> getAllAssets(){
         return orderedAssets;
+    }
+
+    public Seq<DataAsset> getNetworkAssets(){
+        return new Seq<DataAsset>().addAll(getAllPatches().removeAll(p -> p.skipped)).addAll(orderedAssets.select(a -> a.getType() != DataAssetType.patch));
     }
 
     public boolean hasAssetPath(DataAssetType type, String path){
@@ -310,6 +321,17 @@ public class DataManager{
 
     public Seq<PatchAsset> getPatches(){
         return getAssets(DataAssetType.patch);
+    }
+
+    public Seq<PatchAsset> getAllPatches(){
+        //clients receive patches in the right order
+        if(Vars.net.client()) return getPatches().copy();
+
+        //balance patches are loaded first, then map patches, then server patches
+        return balancePatches.copy().addAll(getPatches().copy().sort(Structs.comps(
+            Structs.comparingBool(p -> p.path.startsWith(DataAsset.serverPrefix)),
+            Structs.comparingFloat(PatchAsset::getPriority)
+        )));
     }
 
     public Seq<MusicAsset> getMusic(){

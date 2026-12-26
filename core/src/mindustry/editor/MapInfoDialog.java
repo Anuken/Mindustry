@@ -29,6 +29,9 @@ public class MapInfoDialog extends BaseDialog{
         addCloseButton();
 
         shown(this::setup);
+
+        //the planet may have changed
+        ruleInfo.hidden(() -> state.data.reloadPatches(state.data.getPatches()));
     }
 
     private void setup(){
