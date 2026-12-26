@@ -36,6 +36,8 @@ public class LogicCanvas extends Table{
     StatementElem hovered;
     float targetWidth;
     boolean privileged;
+    int buildId = -1;
+    String lastCommittedCode = "";
     Seq<Tooltip> tooltips = new Seq<>();
 
     public LogicCanvas(){
@@ -53,6 +55,33 @@ public class LogicCanvas extends Table{
                     tooltips.clear();
                 });
                 return super.touchDown(event, x, y, pointer, button);
+            }
+        });
+
+        //listeners for instruction-specific changes
+        addListener(new FocusListener(){
+            @Override
+            public void keyboardFocusChanged(FocusEvent event, Element actor, boolean focused){
+                if(!focused && actor instanceof TextField && actor.isDescendantOf(statements)){
+                    Core.app.post(LogicCanvas.this::commitChange);
+                }
+            }
+        });
+        addListener(new ChangeListener(){
+            @Override
+            public void changed(ChangeEvent event, Element actor){
+                if(event.targetActor instanceof Button && !(event.targetActor instanceof JumpButton) && event.targetActor.isDescendantOf(statements)){
+                    Core.app.post(LogicCanvas.this::commitChange);
+                }
+            }
+        });
+        addListener(new InputListener(){
+            @Override
+            public boolean keyDown(InputEvent event, KeyCode keycode){
+                if(keycode == KeyCode.enter && event.targetActor instanceof TextField tf && !(tf instanceof TextArea) && tf.isDescendantOf(statements)){
+                    Core.app.post(LogicCanvas.this::commitChange);
+                }
+                return false;
             }
         });
 
@@ -104,6 +133,27 @@ public class LogicCanvas extends Table{
         }
     }
 
+    public void updateContext(int buildId, String initialCode){
+        this.buildId = buildId;
+        this.lastCommittedCode = initialCode == null ? "" : initialCode;
+    }
+
+    public void commitChange(){
+        String current = save();
+        if(!current.equals(lastCommittedCode)){
+            LogicHistory.record(buildId, lastCommittedCode, current);
+            lastCommittedCode = current;
+        }
+    }
+
+    public void restore(String code){
+        load(code);
+        if(pane != null) pane.setScrollYForce(pane.getVisualScrollY()); //preserve vertical position
+        lastCommittedCode = save();
+
+        Core.scene.setKeyboardFocus(null);
+    }
+
     public void rebuild(){
         targetWidth = getTargetWidth();
         float s = pane != null ? pane.getVisualScrollY() : 0f;
@@ -136,6 +186,7 @@ public class LogicCanvas extends Table{
 
     public void addAt(int at, LogicStatement statement){
         statements.addChildAt(at, new StatementElem(statement));
+        commitChange();
     }
 
     public String save(){
@@ -408,6 +459,7 @@ public class LogicCanvas extends Table{
 
                 dragging = null;
                 invalidateHierarchy();
+                commitChange();
             }
 
             updateJumpHeights = true;
@@ -451,6 +503,7 @@ public class LogicCanvas extends Table{
                     remove();
                     dragging = null;
                     statements.updateJumpHeights = true;
+                    commitChange();
                 }).size(24f);
 
                 t.addListener(new InputListener(){
@@ -532,6 +585,7 @@ public class LogicCanvas extends Table{
                 copy.elem = s;
                 copy.setupUI();
                 statements.updateJumpHeights = true;
+                commitChange();
             }
         }
 
@@ -596,6 +650,7 @@ public class LogicCanvas extends Table{
                     }
                     selecting = false;
                     canvas.statements.updateJumpHeights = true;
+                    canvas.commitChange();
                 }
             });
 
