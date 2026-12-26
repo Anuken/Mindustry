@@ -37,6 +37,24 @@ public class BalancePatchTests{
         }
     }
 
+    /** The order patches are added in should not matter. */
+    static void assertSameOrder(String firstId, String secondId){
+        var first = new BalancePatch(firstId, "name: Flare\nunit.flare.health: 1000");
+        var second = new BalancePatch(secondId, "name: Flare\nunit.flare.health: 500");
+
+        for(var patches : new BalancePatch[][]{{first, second}, {second, first}}){
+            Vars.balance = new BalancePatches();
+            for(var patch : patches){
+                Vars.balance.add(patch);
+                if(!Vars.balance.isEnabled(patch)) Vars.balance.toggle(patch);
+            }
+            loadMap();
+
+            assertNoWarnings();
+            assertEquals(1000f, UnitTypes.flare.health);
+        }
+    }
+
     @BeforeAll
     static void init(){
         ApplicationTests.launchApplication(false);
@@ -117,6 +135,38 @@ public class BalancePatchTests{
         assertEquals(1000f, UnitTypes.flare.health);
         assertEquals(5f, UnitTypes.flare.speed);
         assertEquals(3f, UnitTypes.flare.armor);
+    }
+
+    @Test
+    void alphabeticalTies(){
+        enable("""
+        name: A
+        unit.flare.health: 1000
+        """,
+        """
+        name: z
+        unit.flare: {
+            health: 500
+            armor: 3
+        }
+        """);
+        loadMap();
+
+        assertNoWarnings();
+        assertEquals(1000f, UnitTypes.flare.health);
+        assertEquals(3f, UnitTypes.flare.armor);
+    }
+
+    @Test
+    void sameNameTies(){
+        assertSameOrder("a.json", "b.json");
+        assertSameOrder("C.json", "c.json");
+    }
+
+    //java mods can add anything
+    @Test
+    void sameIdTies(){
+        assertSameOrder("bingus/flare.json", "bingus/flare.json");
     }
 
     @Test

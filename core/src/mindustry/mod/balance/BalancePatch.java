@@ -6,21 +6,19 @@ import arc.util.serialization.*;
 import java.util.*;
 
 public class BalancePatch{
-    //TODO a-z or z-a?
-    public static boolean alphabeticalWins = true;
-
     public static final Comparator<BalancePatch> applyOrder = (a, b) -> {
         int c = Float.compare(a.priority, b.priority);
         if(c != 0) return c;
-        c = a.name.compareToIgnoreCase(b.name);
-        if(c == 0) c = a.id.compareTo(b.id);
-        return alphabeticalWins ? -c : c;
+        c = b.name.compareToIgnoreCase(a.name);
+        //capital letters come before lowercase ones, C wins over c
+        if(c == 0) c = b.id.compareTo(a.id);
+        return c != 0 ? c : b.data.compareTo(a.data);
     };
 
     public final String id, data;
     public String name, category;
     public @Nullable String description, author;
-    /** Patches with a higher priority are loaded after lower priorities. Ties are sorted by name. */
+    /** Patches with a higher priority are loaded after lower priorities. Ties are sorted alphabetically, A wins over Z. */
     public float priority;
 
     public BalancePatch(String id, String data){
