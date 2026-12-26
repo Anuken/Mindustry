@@ -241,8 +241,16 @@ public class BalancePatchTests{
     void multiplayer() throws Exception{
         float speed = UnitTypes.flare.speed;
 
-        enable("unit.flare.health: 1000");
-        loadMap("unit.dagger.health: 2000");
+        enable("""
+        priority: 10
+        unit.flare.health: 1000
+        unit.dagger.health: 1000
+        """);
+        loadMap("""
+        priority: 1
+        unit.dagger.health: 2000
+        """, "unit.dagger.health: 500");
+        assertEquals(2000f, UnitTypes.dagger.health);
 
         var stream = new ByteArrayOutputStream();
         SaveIO.getSaveWriter().writeDataPatches(new DataOutputStream(stream), false, Vars.state.data.getNetworkAssets());
@@ -331,7 +339,7 @@ public class BalancePatchTests{
 
     @Test
     void jsonMod(){
-        float health = UnitTypes.flare.health;
+        float health = UnitTypes.flare.health, zenithHealth = UnitTypes.zenith.health;
         Fi folder = Vars.modDirectory.child("bingus");
         folder.child("mod.json").writeString("""
         name: bingus
@@ -343,8 +351,16 @@ public class BalancePatchTests{
         unit.flare.health: 1000
         """);
 
+        folder.child("patches").child("a.json").writeString("""
+        priority: 1
+        unit.zenith.health: 1000
+        """);
+        folder.child("patches").child("b.json").writeString("unit.zenith.health: 500");
+
         Vars.mods.load();
         Vars.mods.loadModPatches();
+        assertEquals(1000f, UnitTypes.zenith.health);
+        UnitTypes.zenith.health = zenithHealth;
         Vars.balance.load();
         Vars.mods.removeMod(Vars.mods.getMod("bingus"));
         assertEquals(health, UnitTypes.flare.health, "Balance patches must be enabled first.");

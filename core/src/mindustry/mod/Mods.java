@@ -948,7 +948,7 @@ public class Mods implements Loadable{
                         //create a new patcher per mod so the fields don't get reset
                         DataPatcher patcher = new DataPatcher();
                         patches.sort();
-                        patcher.apply(patches.map(f -> new PatchAsset(f.readString())), new Seq<>());
+                        patcher.apply(patches.map(f -> new PatchAsset(f.readString())).sort(PatchAsset::getPriority), new Seq<>());
                     }
                 }catch(Exception e){
                     Log.err("Failed to apply patches from mod " + mod.meta.name, e);

@@ -35,6 +35,15 @@ public class PatchAsset extends DataAsset{
 
     PatchAsset(){}
 
+    /** Sorts patches by their group: balance, map, server. balance patches are always first, server patches are always last */
+    public float getPriority(){
+        try{
+            return Jval.read(patch).getFloat("priority", 0f);
+        }catch(Throwable e){
+            return 0f;
+        }
+    }
+
     @Override
     public byte[] getData(){
         return patch.getBytes(Strings.utf8);

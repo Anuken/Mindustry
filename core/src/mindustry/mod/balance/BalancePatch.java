@@ -18,7 +18,7 @@ public class BalancePatch{
     public final String id, data;
     public String name, category;
     public @Nullable String description, author;
-    /** Patches with a higher priority are loaded after lower priorities. Ties are sorted alphabetically, A wins over Z. */
+    /** Sorts patches by their group: balance, map, server. balance patches are always first, server patches are always last */
     public float priority;
 
     public BalancePatch(String id, String data){

@@ -713,6 +713,59 @@ public class PatcherTests{
     }
 
     @Test
+    void priority(){
+        apply("""
+        name: Last
+        priority: 1
+        unit.flare.health: 1000
+        """,
+        """
+        name: Broken
+        priority: {
+        """,
+        """
+        name: First
+        priority: -1
+        unit.flare.health: 200
+        unit.dagger.health: 200
+        """,
+        """
+        unit.flare.health: 500
+        unit.dagger.health: 500
+        """,
+        "unit.dagger.health: 1000");
+
+        assertNoWarnings();
+        assertEquals(1000f, UnitTypes.flare.health);
+        assertEquals(1000f, UnitTypes.dagger.health, "Patches with the same priority must keep their order.");
+        assertEquals("Last", getPatches().first().name, "The order in the map must not change.");
+    }
+
+    @Test
+    void serverPriority(){
+        var patches = Seq.with("""
+        priority: 1
+        unit.flare.health: 1000
+        """,
+        """
+        unit.flare.health: 500
+        unit.dagger.health: 1000
+        """,
+        """
+        priority: 10
+        unit.flare.health: 200
+        unit.dagger.health: 200
+        """).map(PatchAsset::new);
+        patches.get(0).setPath(DataAsset.serverPrefix + "a.json");
+        patches.get(1).setPath(DataAsset.serverPrefix + "b.json");
+
+        Vars.state.data.load(patches.as());
+        assertNoWarnings();
+        assertEquals(1000f, UnitTypes.flare.health);
+        assertEquals(1000f, UnitTypes.dagger.health, "Server patches must always override map patches.");
+    }
+
+    @Test
     void requiredPlanets(){
         float health = UnitTypes.flare.health;
         String patch = """

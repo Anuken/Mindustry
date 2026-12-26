@@ -422,9 +422,6 @@ public class ServerControl implements ApplicationListener{
 
         dataAssets.clear();
 
-        //special folder prefix for server-loaded content. this helps avoid conflicts.
-        String prefix = "server-assets/";
-
         for(var type : DataAssetType.all){
             Fi folder = dataAssetDirectory.child(type.folder);
             folder.mkdirs();
@@ -441,7 +438,7 @@ public class ServerControl implements ApplicationListener{
                     for(Fi file : files){
                         try{
                             ContentAsset asset = (ContentAsset)type.create();
-                            asset.readOverride(prefix + file.absolutePath().substring(subfolder.absolutePath().length() + 1), file, ctype);
+                            asset.readOverride(DataAsset.serverPrefix + file.absolutePath().substring(subfolder.absolutePath().length() + 1), file, ctype);
                             dataAssets.add(asset);
                         }catch(Throwable e){
                             Log.err("Error loading content asset: " + file, e);
@@ -454,7 +451,7 @@ public class ServerControl implements ApplicationListener{
                 for(Fi file : files){
                     try{
                         var asset = type.create();
-                        asset.readOverride(prefix + file.absolutePath().substring(folder.absolutePath().length() + 1), file);
+                        asset.readOverride(DataAsset.serverPrefix + file.absolutePath().substring(folder.absolutePath().length() + 1), file);
                         dataAssets.add(asset);
                     }catch(Throwable e){
                         Log.err("Error loading data asset: " + file, e);

@@ -278,7 +278,7 @@ public class DataManager{
     }
 
     public Seq<DataAsset> getNetworkAssets(){
-        return new Seq<DataAsset>().addAll(balancePatches).addAll(orderedAssets).removeAll(a -> a instanceof PatchAsset p && p.skipped);
+        return new Seq<DataAsset>().addAll(getAllPatches().removeAll(p -> p.skipped)).addAll(orderedAssets.select(a -> a.getType() != DataAssetType.patch));
     }
 
     public boolean hasAssetPath(DataAssetType type, String path){
@@ -324,8 +324,14 @@ public class DataManager{
     }
 
     public Seq<PatchAsset> getAllPatches(){
-        //map patches override balance patches
-        return balancePatches.copy().addAll(getPatches());
+        //clients receive patches in the right order
+        if(Vars.net.client()) return getPatches().copy();
+
+        //balance patches are loaded first, then map patches, then server patches
+        return balancePatches.copy().addAll(getPatches().copy().sort(Structs.comps(
+            Structs.comparingBool(p -> p.path.startsWith(DataAsset.serverPrefix)),
+            Structs.comparingFloat(PatchAsset::getPriority)
+        )));
     }
 
     public Seq<MusicAsset> getMusic(){
