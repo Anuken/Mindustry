@@ -280,8 +280,6 @@ public class DataPatcher{
         if(!applied) return;
 
         callContentRemove();
-        //the copy may have been made while a map with old IDs was loading
-        contentLoader.setTemporaryMapper(Vars.content.getTemporaryMapper());
         Vars.content = contentLoader;
         applied = false;
 

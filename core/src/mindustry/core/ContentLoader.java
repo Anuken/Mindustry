@@ -45,7 +45,6 @@ public class ContentLoader{
         result.initialization.addAll(initialization);
         result.lastAdded = lastAdded;
         result.currentMod = currentMod;
-        result.temporaryMapper = temporaryMapper;
         result.nameMap.putAll(nameMap);
         for(int i = 0; i < contentMap.length; i++){
             result.contentMap[i].addAll(contentMap[i]);
@@ -208,10 +207,6 @@ public class ContentLoader{
 
     public void setTemporaryMapper(MappableContent[][] temporaryMapper){
         this.temporaryMapper = temporaryMapper;
-    }
-
-    public @Nullable MappableContent[][] getTemporaryMapper(){
-        return temporaryMapper;
     }
 
     /** @return the last registered content with the specified name. Note that the content loader makes no attempt to resolve name conflicts. This method can be unreliable. */

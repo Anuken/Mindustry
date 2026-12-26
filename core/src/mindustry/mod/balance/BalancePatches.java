@@ -34,11 +34,7 @@ public class BalancePatches{
         });
     }
 
-    /**
-     * Adds a patch from a mod. This has to be done on every launch.
-     * IDs should look like "modname/patch.json". Patches without a category are listed under the mod name.
-     * JSON mods can use the 'balance' folder instead.
-     */
+    /** Adds a patch from a mod, with an ID like "modname/patch.json". This has to be done on every launch. JSON mods can use the 'balance' folder instead. */
     public void add(BalancePatch patch){
         if(patch.category.isEmpty() && patch.id.contains("/")) patch.category = patch.id.substring(0, patch.id.indexOf('/'));
         modPatches.add(patch);
