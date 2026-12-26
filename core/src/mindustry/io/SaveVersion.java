@@ -611,6 +611,7 @@ public abstract class SaveVersion extends SaveFileReader{
     }
 
     public void writeDataPatches(DataOutput stream, boolean forceEmbed) throws IOException{
+        //balance patches are not part of the map, so they are never saved
         writeDataPatches(stream, forceEmbed, state.data.getAllAssets());
     }
 

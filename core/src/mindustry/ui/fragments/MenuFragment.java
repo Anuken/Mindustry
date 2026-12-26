@@ -145,35 +145,42 @@ public class MenuFragment{
             maps = new MobileButton(Icon.download, "@loadgame", () -> checkPlay(ui.load::show)),
             join = new MobileButton(Icon.add, "@joingame", () -> checkPlay(ui.join::show)),
             editor = new MobileButton(Icon.terrain, "@editor", () -> checkPlay(ui.maps::show)),
-            balancing = new MobileButton(Icon.file, "@balance", ui.balancing::show),
+            balancing = new MobileButton(Icon.fileCode, "@balance", ui.balancing::show),
             tools = new MobileButton(Icon.settings, "@settings", ui.settings::show),
             mods = new MobileButton(Icon.book, "@mods", ui.mods::show),
             exit = new MobileButton(Icon.exit, "@quit", () -> Core.app.exit()),
             about = new MobileButton(Icon.info, "@about.button", ui.about::show);
 
         Seq<MobileButton> customs = customButtons.map(b -> new MobileButton(b.icon, b.text, b.runnable == null ? () -> {} : b.runnable));
+        MobileButton last = ios ? about : exit;
+        //an odd custom button leaves a gap for the last one
+        boolean centerLast = customs.size % 2 == 0;
 
         if(!Core.graphics.isPortrait()){
             container.marginTop(60f);
-            container.add(play);
-            container.add(join);
-            container.add(custom);
-            container.add(maps);
-            // add odd custom buttons
-            for(int i = 1; i < customs.size; i += 2){
-                container.add(customs.get(i));
-            }
-            container.row();
+            container.table(t -> {
+                t.defaults().size(size).pad(5).padTop(4f);
+                t.add(play);
+                t.add(join);
+                t.add(custom);
+                t.add(maps);
+                // add even custom buttons
+                for(int i = 0; i < customs.size; i += 2){
+                    t.add(customs.get(i));
+                }
+                t.row();
 
-            container.add(editor);
-            container.add(balancing);
-            container.add(tools);
-            container.add(mods);
-            // add even custom buttons (before the exit button)
-            for(int i = 0; i < customs.size; i += 2){
-                container.add(customs.get(i));
-            }
-            container.add(ios ? about : exit);
+                t.add(editor);
+                t.add(mods);
+                t.add(balancing);
+                t.add(tools);
+                // add odd custom buttons
+                for(int i = 1; i < customs.size; i += 2){
+                    t.add(customs.get(i));
+                }
+                if(!centerLast) t.add(last);
+            }).size(Float.NEGATIVE_INFINITY).pad(0f);
+            if(centerLast) container.add(last);
         }else{
             container.marginTop(0f);
             container.add(play);
@@ -183,17 +190,17 @@ public class MenuFragment{
             container.add(join);
             container.row();
             container.add(editor);
-            container.add(balancing);
-            container.row();
-            container.add(tools);
             container.add(mods);
+            container.row();
+            container.add(balancing);
+            container.add(tools);
             container.row();
             // add custom buttons
             for(int i = 0; i < customs.size; i++){
                 container.add(customs.get(i));
                 if(i % 2 == 1) container.row();
             }
-            container.add(ios ? about : exit);
+            container.add(last).colspan(centerLast ? 2 : 1);
         }
     }
 
@@ -224,8 +231,8 @@ public class MenuFragment{
                         new MenuButton("@about.button", Icon.info, ui.about::show)
                     ),
                     new MenuButton("@editor", Icon.terrain, () -> checkPlay(ui.maps::show)), steam ? new MenuButton("@workshop", Icon.steam, platform::openWorkshop) : null,
-                    new MenuButton("@balance", Icon.file, ui.balancing::show),
                     new MenuButton("@mods", Icon.book, ui.mods::show),
+                    new MenuButton("@balance", Icon.fileCode, ui.balancing::show),
                     new MenuButton("@settings", Icon.settings, ui.settings::show)
                 );
             }

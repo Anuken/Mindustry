@@ -7,16 +7,15 @@ import arc.util.serialization.*;
 import arc.util.serialization.Jval.*;
 import mindustry.mod.data.*;
 
-/** Keeps track of the downloaded balance patches, and which of them are enabled. Changes only take effect when the next map is loaded. */
+import static mindustry.Vars.*;
+
 public class BalancePatches{
     private static final String settingsKey = "balancepatches-enabled";
-    /** Fields that describe the patch itself; the patcher would report these as invalid content. */
     private static final String[] metaFields = {"description", "author", "priority", "category"};
 
-    private final Seq<BalancePatch> patches = new Seq<>();
+    private final Seq<BalancePatch> patches = new Seq<>(), modPatches = new Seq<>();
     private final ObjectSet<String> enabled = new ObjectSet<>();
 
-    /** Loads the selection and the last downloaded patches from disk. */
     public void load(){
         enabled.clear();
         for(String id : Core.settings.getString(settingsKey, "").split("\n")){
@@ -24,15 +23,33 @@ public class BalancePatches{
         }
 
         patches.set(BalancePatchLoader.loadCached());
+
+        mods.listFiles("balance", (mod, file) -> {
+            if(!DataAssetType.patch.extensions.contains(file.extension())) return;
+
+            try{
+                BalancePatch patch = new BalancePatch(mod.name + "/" + file.name(), file.readString());
+                if(patch.category.isEmpty()) patch.category = mod.meta.displayName;
+                add(patch);
+            }catch(Throwable t){
+                Log.err("Failed to load mod balance patch '" + file + "'", t);
+            }
+        });
     }
 
     /**
-     * Replaces the patch list with a newly downloaded one.
-     * @param complete if false, some patches failed to load, so the old versions of patches that aren't in the list are kept
+     * Adds a patch from a mod. This has to be done on every launch.
+     * IDs should look like "modname/patch.json". Patches without a category are listed under the mod name.
+     * JSON mods can use the 'balance' folder instead.
      */
+    public void add(BalancePatch patch){
+        if(patch.category.isEmpty() && patch.id.contains("/")) patch.category = patch.id.substring(0, patch.id.indexOf('/'));
+        modPatches.add(patch);
+    }
+
+    /** @param complete if false, patches that are missing from the new list are kept */
     public void set(Seq<BalancePatch> newPatches, boolean complete){
         Seq<BalancePatch> result = newPatches.copy();
-        result.each(BalancePatch::sanitize);
 
         if(!complete){
             for(BalancePatch old : patches){
@@ -43,8 +60,8 @@ public class BalancePatches{
         patches.set(result);
 
         if(complete){
-            //forget selections for patches that no longer exist
-            enabled.removeAll(enabled.toSeq().select(id -> !patches.contains(p -> p.id.equals(id))));
+            Seq<BalancePatch> all = all();
+            enabled.removeAll(enabled.toSeq().select(id -> !all.contains(p -> p.id.equals(id))));
             save();
         }
 
@@ -52,12 +69,11 @@ public class BalancePatches{
     }
 
     public Seq<BalancePatch> all(){
-        return patches;
+        return modPatches.copy().addAll(patches);
     }
 
-    /** @return the enabled patches in the order they are applied (last one wins). */
     public Seq<BalancePatch> active(){
-        return patches.select(this::isEnabled).sort(BalancePatch.applyOrder);
+        return all().select(this::isEnabled).sort(BalancePatch.applyOrder);
     }
 
     public boolean isEnabled(BalancePatch patch){
@@ -74,22 +90,16 @@ public class BalancePatches{
         save();
     }
 
-    /** @return new assets for all enabled patches, in the order they should be applied. */
     public Seq<PatchAsset> createAssets(){
-        Seq<PatchAsset> result = new Seq<>();
-        for(BalancePatch patch : active()){
-            try{
-                Jval json = Jval.read(patch.file.readString());
-                for(String field : metaFields) json.remove(field);
+        return active().map(patch -> {
+            Jval json = Jval.read(patch.data);
+            //these would show up as errors
+            for(String field : metaFields) json.remove(field);
 
-                PatchAsset asset = new PatchAsset(json.toString(Jformat.plain));
-                asset.setPath("balance/" + patch.id);
-                result.add(asset);
-            }catch(Throwable t){
-                Log.err("Failed to read balance patch: " + patch.id, t);
-            }
-        }
-        return result;
+            PatchAsset asset = new PatchAsset(json.toString(Jformat.plain));
+            asset.setPath("balance/" + patch.id);
+            return asset;
+        });
     }
 
     private void save(){

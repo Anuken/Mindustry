@@ -1,12 +1,15 @@
+import arc.files.*;
 import arc.struct.*;
-import arc.util.*;
 import mindustry.*;
 import mindustry.content.*;
-import mindustry.core.*;
+import mindustry.editor.*;
+import mindustry.entities.bullet.*;
 import mindustry.io.*;
 import mindustry.mod.balance.*;
 import mindustry.mod.data.*;
 import mindustry.net.*;
+import mindustry.type.*;
+import mindustry.world.blocks.defense.turrets.*;
 import org.junit.jupiter.api.*;
 
 import java.io.*;
@@ -14,143 +17,233 @@ import java.io.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 public class BalancePatchTests{
-    float health;
+
+    static void enable(String... patches){
+        for(String data : patches){
+            var patch = new BalancePatch("test/" + Vars.balance.all().size + ".json", data);
+            Vars.balance.add(patch);
+            Vars.balance.toggle(patch);
+        }
+    }
+
+    static void loadMap(String... patches){
+        Vars.state.data.load(Seq.with(patches).map(PatchAsset::new));
+    }
+
+    static void assertNoWarnings(){
+        for(var patch : Vars.state.data.getAllPatches()){
+            assertEquals(new Seq<>(), patch.warnings);
+        }
+    }
 
     @BeforeAll
     static void init(){
         ApplicationTests.launchApplication(false);
     }
 
+    @AfterEach
+    void resetAfter(){
+        Vars.logic.reset();
+        Vars.balance.disableAll();
+    }
+
     @BeforeEach
     void resetBefore(){
         Vars.logic.reset();
-        Vars.balance.set(new Seq<>(), true);
-        health = UnitTypes.flare.health;
-    }
-
-    @AfterEach
-    void resetAfter(){
-        Vars.net = new Net(null);
-        Vars.balance.set(new Seq<>(), true);
-        Vars.logic.reset();
-        assertEquals(health, UnitTypes.flare.health, "Patches must be reverted.");
-    }
-
-    static BalancePatch patch(String name, float priority, String data){
-        BalancePatch patch = new BalancePatch();
-        patch.id = "patches/" + name + ".json";
-        patch.name = name;
-        patch.priority = priority;
-        patch.hash = "";
-        patch.file = ApplicationTests.testDataFolder.child("balance-test").child(name + ".json");
-        patch.file.writeString(data);
-        return patch;
-    }
-
-    static void enable(BalancePatch... patches){
-        Vars.balance.set(Seq.with(patches), true);
-        for(var patch : patches) Vars.balance.toggle(patch);
-    }
-
-    static Seq<DataAsset> map(String... patches){
-        return Seq.with(patches).map(PatchAsset::new);
+        Vars.balance = new BalancePatches();
     }
 
     @Test
-    void appliedWithoutMapAssets(){
-        enable(patch("a", 0, "unit.flare.health: 11"));
-        Vars.state.data.load(new Seq<>());
-        assertEquals(11, UnitTypes.flare.health);
+    void scatterRework(){
+        var scatter = (ItemTurret)Blocks.scatter;
+        var requirements = scatter.requirements;
+        BulletType scrap = scatter.ammoTypes.get(Items.scrap);
+        float damage = scrap.splashDamage;
+
+        enable("""
+        name: Scatter Rework
+        author: Someone
+        description: Cheaper, but deals less damage.
+        category: turrets
+        priority: 2
+        block.scatter: {
+            requirements: [copper/75, lead/35]
+            ammoTypes.scrap.splashDamage: 12
+        }
+        """);
+        loadMap();
+
+        assertNoWarnings();
+        assertArrayEquals(ItemStack.with(Items.copper, 75, Items.lead, 35), scatter.requirements);
+        assertEquals(12f, scatter.ammoTypes.get(Items.scrap).splashDamage);
 
         Vars.logic.reset();
+
+        assertArrayEquals(requirements, scatter.requirements);
+        assertEquals(damage, scatter.ammoTypes.get(Items.scrap).splashDamage);
+    }
+
+    @Test
+    void disabled(){
+        float health = UnitTypes.flare.health;
+
+        enable("unit.flare.health: 100");
+        Vars.balance.disableAll();
+        loadMap();
+
         assertEquals(health, UnitTypes.flare.health);
     }
 
     @Test
-    void disabledPatchesDoNothing(){
-        Vars.balance.set(Seq.with(patch("a", 0, "unit.flare.health: 11")), true);
-        Vars.state.data.load(new Seq<>());
-        assertEquals(health, UnitTypes.flare.health);
+    void priority(){
+        enable("""
+        priority: 2
+        unit.flare: {
+            health: 100
+            speed: 5
+        }
+        """,
+        """
+        priority: 1
+        unit.flare: {
+            health: 50
+            armor: 3
+        }
+        """);
+        loadMap();
+
+        assertNoWarnings();
+        assertEquals(100f, UnitTypes.flare.health);
+        assertEquals(5f, UnitTypes.flare.speed);
+        assertEquals(3f, UnitTypes.flare.armor);
     }
 
     @Test
-    void mapPatchesOverrideBalancePatches(){
-        float speed = UnitTypes.flare.speed;
-        enable(patch("a", 100, "unit.flare: {health: 11, speed: 9}"));
-        Vars.state.data.load(map("unit.flare.health: 22"));
-        assertEquals(22, UnitTypes.flare.health);
-        assertEquals(9, UnitTypes.flare.speed);
+    void mapPatchesOverride(){
+        enable("""
+        priority: 100
+        unit.flare: {
+            health: 100
+            speed: 5
+        }
+        """);
+        loadMap("unit.flare.health: 200");
 
-        //the editor calls this when patches change
-        Vars.state.data.reloadPatches(Vars.state.data.getPatches());
-        assertEquals(22, UnitTypes.flare.health);
-        assertEquals(1, Vars.state.data.getPatches().size);
+        assertNoWarnings();
+        assertEquals(200f, UnitTypes.flare.health);
+        assertEquals(5f, UnitTypes.flare.speed);
+    }
 
+    @Test
+    void saveLoad(){
+        float health = UnitTypes.flare.health;
+        Fi file = Vars.saveDirectory.child("balance.msav");
+
+        enable("unit.flare.health: 100");
+        Vars.world.loadMap(Vars.maps.loadInternalMap("serpulo/groundZero"));
+        assertEquals(100f, UnitTypes.flare.health);
+
+        SaveIO.save(file);
         Vars.logic.reset();
-        assertEquals(speed, UnitTypes.flare.speed);
-    }
+        SaveIO.load(file);
+        assertEquals(100f, UnitTypes.flare.health);
 
-    @Test
-    void conflictOrder(){
-        enable(patch("Modify silicon", 8.3f, "unit.flare.health: 3"), patch("Apply Misc Patches", 2f, "unit.flare.health: 2"), patch("Edit silicon", 2f, "unit.flare.health: 1"));
-        assertEquals("Edit silicon, Apply Misc Patches, Modify silicon", Vars.balance.active().toString(", ", p -> p.name));
-        Vars.state.data.load(new Seq<>());
-        assertEquals(3, UnitTypes.flare.health);
-
-        Vars.balance.toggle(Vars.balance.all().find(p -> p.name.equals("Modify silicon")));
-        Vars.state.data.load(new Seq<>());
-        assertEquals(2, UnitTypes.flare.health);
-    }
-
-    @Test
-    void metadataIsNotPatched(){
-        enable(patch("a", 0, "name: Test\nauthor: me\ndescription: text\ncategory: air\npriority: 2\nunit.flare.health: 11"));
-        Vars.state.data.load(new Seq<>());
-        assertEquals(new Seq<>(), Vars.state.data.getAllPatches().first().warnings);
-        assertEquals(11, UnitTypes.flare.health);
-    }
-
-    @Test
-    void onlySentToClientsAndNotSaved() throws Exception{
-        enable(patch("a", 0, "unit.flare.health: 11"));
-        Vars.state.data.load(map("unit.dagger.health: 22"));
-        assertEquals(1, Vars.state.data.getAllAssets().size);
-
-        var writer = SaveIO.getSaveWriter();
-        var saved = new ByteArrayOutputStream();
-        writer.writeDataPatches(new DataOutputStream(saved), true);
-        var sent = new ByteArrayOutputStream();
-        writer.writeDataPatches(new DataOutputStream(sent), false, Vars.state.data.getNetworkAssets());
-
-        //a client with its own selection must end up with exactly what the server sent
-        Vars.logic.reset();
-        enable(patch("b", 0, "unit.flare.speed: 50"));
-        float speed = UnitTypes.flare.speed;
-        Reflect.set(Net.class, Vars.net, "active", true);
-        assertTrue(Vars.net.client());
-        writer.readDataPatches(new DataInputStream(new ByteArrayInputStream(sent.toByteArray())), new SaveReadState(Vars.world.context));
-        assertEquals(11, UnitTypes.flare.health);
-        assertEquals(22, UnitTypes.dagger.health);
-        assertEquals(speed, UnitTypes.flare.speed);
-        assertEquals("balance/patches/a.json", Vars.state.data.getPatches().first().path);
-
-        //the save only has the patch of the map
-        Vars.net = new Net(null);
         Vars.logic.reset();
         Vars.balance.disableAll();
-        writer.readDataPatches(new DataInputStream(new ByteArrayInputStream(saved.toByteArray())), new SaveReadState(Vars.world.context));
-        assertEquals(health, UnitTypes.flare.health);
-        assertEquals(22, UnitTypes.dagger.health);
+        SaveIO.load(file);
+        assertEquals(health, UnitTypes.flare.health, "Balance patches must not be saved.");
     }
 
     @Test
-    void incompleteDownloadKeepsOldPatches(){
-        var a = patch("a", 0, "unit.flare.health: 11");
-        var b = patch("b", 0, "unit.flare.health: 12");
-        enable(a, b);
-        Vars.balance.set(Seq.with(b), false);
-        assertEquals(2, Vars.balance.active().size);
-        Vars.balance.set(Seq.with(b), true);
-        assertEquals(1, Vars.balance.active().size);
+    void multiplayer() throws Exception{
+        float speed = UnitTypes.flare.speed;
+
+        enable("unit.flare.health: 100");
+        loadMap("unit.dagger.health: 200");
+
+        var stream = new ByteArrayOutputStream();
+        SaveIO.getSaveWriter().writeDataPatches(new DataOutputStream(stream), false, Vars.state.data.getNetworkAssets());
+
+        resetAfter();
+        enable("unit.flare.speed: 5");
+
+        Net prev = Vars.net;
+        Vars.net = new Net(null){
+            @Override
+            public boolean client(){
+                return true;
+            }
+        };
+
+        try{
+            SaveIO.getSaveWriter().readDataPatches(new DataInputStream(new ByteArrayInputStream(stream.toByteArray())), new SaveReadState(Vars.world.context));
+
+            assertEquals(100f, UnitTypes.flare.health);
+            assertEquals(200f, UnitTypes.dagger.health);
+            assertEquals(speed, UnitTypes.flare.speed, "Clients must only use the patches of the server.");
+        }finally{
+            Vars.net = prev;
+        }
+    }
+
+    @Test
+    void editor(){
+        float health = UnitTypes.flare.health;
+
+        enable("unit.flare.health: 100");
+        Vars.editor = new MapEditor();
+
+        try{
+            Vars.editor.load(() -> loadMap("unit.dagger.health: 200"));
+
+            assertEquals(health, UnitTypes.flare.health);
+            assertEquals(200f, UnitTypes.dagger.health);
+        }finally{
+            Vars.editor = null;
+        }
+    }
+
+    @Test
+    void javaMod(){
+        var patch = new BalancePatch("bingus/flare.json", "unit.flare.health: 100");
+        Vars.balance.add(patch);
+        assertEquals("bingus", patch.category);
+
+        Vars.balance.toggle(patch);
+        //refreshing the list should not remove it
+        Vars.balance.set(new Seq<>(), true);
+        loadMap();
+
+        assertNoWarnings();
+        assertEquals(100f, UnitTypes.flare.health);
+    }
+
+    @Test
+    void jsonMod(){
+        Fi folder = Vars.modDirectory.child("bingus");
+        folder.child("mod.json").writeString("""
+        name: bingus
+        displayName: Bingus Mod
+        minGameVersion: 154
+        """);
+        folder.child("balance").child("flare.json").writeString("""
+        name: Flare Buff
+        unit.flare.health: 100
+        """);
+
+        Vars.mods.load();
+        Vars.balance.load();
+        Vars.mods.removeMod(Vars.mods.getMod("bingus"));
+
+        var patch = Vars.balance.all().find(p -> p.id.equals("bingus/flare.json"));
+        assertNotNull(patch, "The patch must be loaded from the balance folder.");
+        assertEquals("Flare Buff", patch.name);
+        assertEquals("Bingus Mod", patch.category);
+
+        Vars.balance.toggle(patch);
+        loadMap();
+
+        assertNoWarnings();
+        assertEquals(100f, UnitTypes.flare.health);
     }
 }

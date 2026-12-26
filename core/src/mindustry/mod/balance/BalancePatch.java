@@ -1,34 +1,40 @@
 package mindustry.mod.balance;
 
-import arc.files.*;
 import arc.util.*;
+import arc.util.serialization.*;
+
+import java.util.*;
 
 public class BalancePatch{
-    public String id;                 // stable key, e.g. repo path; used for selection + server sync
-    public String name, description, author;
-    public float priority = 0f;       // missing -> 0
-    public @Nullable Fi file;         // downloaded patch data
-    public @Nullable String hash; // git blob sha, send this to servers to verify both sides have identical data
-    public String category = ""; // "" = uncategorized
-
-    /** If true, alphabetically-first names are preferred in a tie (applied last, so they win). TODO: a-z or z-a is not decided yet */
+    //TODO a-z or z-a?
     public static boolean alphabeticalWins = true;
 
-    /** Application order: lowest priority first, then name preference, then id. Last applied wins. */
-    public static final java.util.Comparator<BalancePatch> applyOrder = (a, b) -> {
+    public static final Comparator<BalancePatch> applyOrder = (a, b) -> {
         int c = Float.compare(a.priority, b.priority);
         if(c != 0) return c;
         c = a.name.compareToIgnoreCase(b.name);
-        if(c != 0) return alphabeticalWins ? -c : c;
-        c = a.id.compareTo(b.id); // always deterministic
+        if(c == 0) c = a.id.compareTo(b.id);
         return alphabeticalWins ? -c : c;
     };
 
-    /** Call after parsing; NaN would sort last and surprise everyone. */
-    public void sanitize(){
-        if(Float.isNaN(priority) || Float.isInfinite(priority)) priority = 0f;
-        if(name == null || name.isEmpty()) name = id;
-        if(category == null) category = "";
+    public final String id, data;
+    public String name, category;
+    public @Nullable String description, author;
+    /** Patches with a higher priority are loaded later, and override the ones before them. Ties are sorted by name. */
+    public float priority;
+    /** Git blob hash. Null if this patch was added by a mod. */
+    public @Nullable String hash;
+
+    public BalancePatch(String id, String data){
+        this.id = id;
+        this.data = data;
+
+        Jval json = Jval.read(data);
+        name = json.getString("name", Strings.getFileNameWithoutExtension(id));
+        category = json.getString("category", "");
+        description = json.getString("description", null);
+        author = json.getString("author", null);
+        priority = json.getFloat("priority", 0f);
     }
 
     public boolean matches(String query){

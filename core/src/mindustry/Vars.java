@@ -283,7 +283,6 @@ public class Vars implements Loadable{
     public static AvoidanceProcess avoidance;
     public static PhysicsProcess unitPhysics = new PhysicsProcess();
     public static DataAssetCache assetCache;
-    /** downloaded and enabled balance patches */
     public static BalancePatches balance;
     public static GameService service = new GameService();
 
@@ -371,6 +370,7 @@ public class Vars implements Loadable{
         bases = new BaseRegistry();
         logicVars = new GlobalVars();
         assetCache = new DataAssetCache();
+        balance = new BalancePatches();
         javaPath =
             new Fi(OS.prop("java.home")).child("bin/java").exists() ? new Fi(OS.prop("java.home")).child("bin/java").absolutePath() :
             Core.files.local("jre/bin/java").exists() ? Core.files.local("jre/bin/java").absolutePath() : // Unix
@@ -392,9 +392,8 @@ public class Vars implements Loadable{
         });
 
         assetCache.load();
-        balance = new BalancePatches();
-        balance.load();
         mods.load();
+        balance.load();
         maps.load();
     }
 

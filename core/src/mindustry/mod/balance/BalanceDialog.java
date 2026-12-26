@@ -17,7 +17,6 @@ import static mindustry.Vars.*;
 public class BalanceDialog extends BaseDialog{
     private static final String feedbackURL = "https://github.com/Mindustry-Balancing/Balance-Patches";
 
-    /** Whether the list was downloaded since the game was started. */
     private boolean refreshed;
     private TextField searchField;
     private @Nullable String searchString, categoryFilter;
@@ -25,7 +24,7 @@ public class BalanceDialog extends BaseDialog{
     private Cell<ScrollPane> categoryCell;
 
     public BalanceDialog(){
-        super("@balance"); //title is not displayed
+        super(""); //title is not displayed
 
         shown(() -> {
             searchString = null;
@@ -98,8 +97,7 @@ public class BalanceDialog extends BaseDialog{
         names.sort();
 
         if(categoryFilter != null && !names.contains(categoryFilter)) categoryFilter = null;
-        //without a fixed height, this gets squashed on small screens
-        categoryCell.height(names.isEmpty() ? 0f : 44f);
+        categoryCell.height(names.isEmpty() ? 0f : 44f); //gets squashed on small screens otherwise
         cont.invalidateHierarchy();
         if(names.isEmpty()) return;
 
@@ -135,17 +133,11 @@ public class BalanceDialog extends BaseDialog{
         list.clearChildren();
         list.marginBottom(70f);
 
-        Seq<BalancePatch> active = balance.active();
-        Seq<BalancePatch> sorted = balance.all().copy().sort(BalancePatch.applyOrder);
-        boolean any = false;
-
-        for(BalancePatch p : sorted){
+        for(BalancePatch p : balance.all().sort(Structs.comparing(p -> p.name, String.CASE_INSENSITIVE_ORDER))){
             if(searchString != null && !p.matches(searchString)) continue;
             if(categoryFilter != null && !categoryFilter.equals(p.category)) continue;
-            any = true;
 
             boolean on = balance.isEnabled(p);
-            int order = active.indexOf(p);
 
             list.table(Styles.grayPanel, row -> {
                 row.touchable = Touchable.enabled;
@@ -162,21 +154,30 @@ public class BalanceDialog extends BaseDialog{
                     }
                 }).growX();
 
-                row.table(side -> {
-                    side.right().defaults().right();
-                    side.add("[lightgray]priority " + p.priority).row();
-                    if(on) side.add("#" + (order + 1)).color(Pal.accent);
-                }).padLeft(10f);
-
+                row.addListener(new HandCursorListener());
                 row.clicked(() -> {
                     balance.toggle(p);
                     rebuild();
                 });
-            }).growX().minHeight(70f).pad(3f).row();
+            }).growX().minHeight(70f).pad(3f);
+
+            list.button(Icon.eye, Styles.graySquarei, iconMed, () -> showPatch(p)).width(60f).fillY().pad(3f).row();
         }
 
-        if(!any){
+        if(list.getChildren().isEmpty()){
             list.add("@balance.none").pad(20f);
         }
+    }
+
+    private void showPatch(BalancePatch patch){
+        BaseDialog dialog = new BaseDialog(patch.name);
+        dialog.cont.top().pane(p -> {
+            p.top();
+            p.table(Styles.grayPanel, in -> {
+                in.add(patch.data.replace("\t", "  "), Styles.monoLabel).grow().wrap().left().labelAlign(Align.left);
+            }).margin(6f).growX().pad(5f);
+        }).scrollX(false).grow();
+        dialog.addCloseButton();
+        dialog.show();
     }
 }

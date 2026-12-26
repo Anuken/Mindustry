@@ -21,7 +21,6 @@ public class DataManager{
     private ObjectMap<DataAssetType, Seq<DataAsset>> assets = new ObjectMap<>();
     private Seq<DataAsset> orderedAssets = new Seq<>();
     private Seq<DataAsset> orderedExternalAssets = new Seq<>();
-    /** Balance patches enabled by the player, applied before everything else. These are not part of the map, so they are never written to saves. */
     private Seq<PatchAsset> balancePatches = new Seq<>();
 
     public @Nullable String getAudioName(Fi file){
@@ -45,7 +44,7 @@ public class DataManager{
         var all = getAllPatches();
         patcher.apply(all, getContent(), reloadArrays);
 
-        //the patcher removes patches that are not meant for the current planet
+        //the patcher removes patches for other planets
         balancePatches.removeAll(p -> !all.contains(p, true));
         patches.removeAll(p -> !all.contains(p, true));
     }
@@ -233,7 +232,7 @@ public class DataManager{
     public void load(Seq<DataAsset> newAssets){
         unload(); //if already loaded
 
-        //clients use the balance patches of the server, and the editor should only be affected by the assets of the map
+        //clients use the patches of the server, editor only uses assets of the map
         if(!Vars.net.client() && (Vars.editor == null || !Vars.editor.isLoading())){
             balancePatches.set(Vars.balance.createAssets());
         }
@@ -293,7 +292,6 @@ public class DataManager{
         return orderedAssets;
     }
 
-    /** @return all assets that clients need, including balance patches, which are not in {@link #getAllAssets()}. */
     public Seq<DataAsset> getNetworkAssets(){
         return new Seq<DataAsset>().addAll(balancePatches).addAll(orderedAssets);
     }
@@ -340,8 +338,8 @@ public class DataManager{
         return getAssets(DataAssetType.patch);
     }
 
-    /** @return a copy of all applied patches in order, including balance patches. */
     public Seq<PatchAsset> getAllPatches(){
+        //map patches override balance patches
         return balancePatches.copy().addAll(getPatches());
     }
 

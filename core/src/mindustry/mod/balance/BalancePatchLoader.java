@@ -16,16 +16,11 @@ import java.util.concurrent.atomic.*;
 import static mindustry.Vars.*;
 
 public class BalancePatchLoader{
-    /** Only files in this folder are treated as patches; its subfolders are the default categories. */
     public static String repo = "Mindustry-Balancing/Balance-Patches", branch = "main", folder = "patches/";
 
     private static final Fi cacheDir = dataDirectory.child("balance-cache"), indexFile = cacheDir.child("index.json");
 
-    /**
-     * Both callbacks are called on the main thread.
-     * @param done receives the patches, and whether the list is complete (false if some patches could not be downloaded or parsed)
-     * @param failed only called if the listing itself failed
-     */
+    /** @param done receives the patches, and whether all of them could be loaded */
     public static void load(Cons2<Seq<BalancePatch>, Boolean> done, Cons<Throwable> failed){
         Http.get(ghApi + "/repos/" + repo + "/git/trees/" + branch + "?recursive=1", res -> {
             Jval json = Jval.read(res.getResultAsString());
@@ -60,7 +55,6 @@ public class BalancePatchLoader{
         }, err -> Core.app.post(() -> failed.get(err)));
     }
 
-    /** @return the patches passed to the last {@link #saveCached} call. Does not need a connection. */
     public static Seq<BalancePatch> loadCached(){
         Seq<BalancePatch> result = new Seq<>();
         if(!indexFile.exists()) return result;
@@ -72,7 +66,7 @@ public class BalancePatchLoader{
                 if(!file.exists()) continue;
 
                 byte[] data = file.readBytes();
-                BalancePatch patch = blobHash(data).equals(hash) ? parse(path, hash, file, data) : null;
+                BalancePatch patch = blobHash(data).equals(hash) ? parse(path, hash, data) : null;
                 if(patch != null) result.add(patch);
             }
         }catch(Throwable t){
@@ -98,9 +92,8 @@ public class BalancePatchLoader{
 
         if(cached.exists()){
             byte[] data = cached.readBytes();
-            //a mismatch means the file was cut off or modified; download it again
             if(blobHash(data).equals(sha)){
-                out.get(parse(path, sha, cached, data));
+                out.get(parse(path, sha, data));
                 return;
             }
         }
@@ -108,20 +101,18 @@ public class BalancePatchLoader{
         String url = Strings.encode(path).replace("+", "%20").replace("%2F", "/");
         Http.get("https://raw.githubusercontent.com/" + repo + "/" + branch + "/" + url, res -> {
             byte[] data = res.getResult();
-            //raw files are cached by GitHub for 5 minutes, so this can be older than the listing; always use the hash of the real data
+            //raw files are cached by GitHub for 5 minutes, so this may not match the listing
             String hash = blobHash(data);
-            Fi file = cacheDir.child(hash + ".json");
-            file.writeBytes(data);
-            out.get(parse(path, hash, file, data));
+            cacheDir.child(hash + ".json").writeBytes(data);
+            out.get(parse(path, hash, data));
         }, err -> {
-            //rate limited / network failure: skip this one, keep going with the rest
             if(isRateLimit(err)) Log.warn("Rate limited while downloading balance patches.");
             else Log.err("Failed to download balance patch @", path, err);
             out.get(null);
         });
     }
 
-    /** @return the hash git uses for a file with these contents. */
+    //same as 'git hash-object'
     private static String blobHash(byte[] data){
         try{
             MessageDigest digest = MessageDigest.getInstance("SHA-1");
@@ -136,25 +127,17 @@ public class BalancePatchLoader{
         }
     }
 
-    private static @Nullable BalancePatch parse(String path, String sha, Fi file, byte[] data){
+    private static @Nullable BalancePatch parse(String path, String hash, byte[] data){
         try{
-            Jval json = Jval.read(new String(data, Strings.utf8));
-            BalancePatch p = new BalancePatch();
-            p.id = path;
-            p.hash = sha;
-            p.file = file;
-            p.name = json.getString("name", Strings.getFileNameWithoutExtension(path));
-            p.description = json.getString("description", null);
-            p.author = json.getString("author", null);
-            p.priority = json.getFloat("priority", 0f);
-            //folder-based default: first folder inside the patch folder, e.g. "patches/silicon/edit.json" -> "silicon"
+            BalancePatch patch = new BalancePatch(path, new String(data, Strings.utf8));
+            patch.hash = hash;
+
+            //patches/silicon/edit.json -> silicon
             String relative = path.substring(folder.length());
-            int slash = relative.indexOf('/');
-            String folderCategory = slash == -1 ? "" : relative.substring(0, slash);
-            //explicit field wins once you add it to data patches
-            p.category = json.getString("category", folderCategory);
-            p.sanitize();
-            return p;
+            if(patch.category.isEmpty() && relative.contains("/")){
+                patch.category = relative.substring(0, relative.indexOf('/'));
+            }
+            return patch;
         }catch(Throwable t){
             Log.err("Invalid balance patch @", path, t);
             return null;
