@@ -113,8 +113,7 @@ public class MenuFragment{
         parent.fill((x, y, w, h) -> {
             TextureRegion logo = Core.atlas.find("logo");
             float width = Core.graphics.getWidth(), height = Core.graphics.getHeight() - Core.scene.marginTop;
-            float logoscl = Scl.scl(1) * logo.scale;
-            float logow = Math.min(logo.width * logoscl, Core.graphics.getWidth() - Scl.scl(20));
+            float logow = logoWidth(logo);
             float logoh = logow * (float)logo.height / logo.width;
 
             float fx = (int)(width / 2f);
@@ -129,6 +128,10 @@ public class MenuFragment{
             Fonts.outline.setColor(Color.white);
             Fonts.outline.draw(versionText, fx, fy - logoh/2f - Scl.scl(2f), Align.center);
         }).touchable = Touchable.disabled;
+    }
+
+    private float logoWidth(TextureRegion logo){
+        return Math.min(logo.width * Scl.scl(1) * logo.scale, Core.graphics.getWidth() - Scl.scl(20));
     }
 
     private void buildMobile(){
@@ -156,8 +159,11 @@ public class MenuFragment{
         //an odd custom button leaves a gap for the last one
         boolean centerLast = customs.size % 2 == 0;
 
+        //keep the buttons below the version text
+        TextureRegion logo = Core.atlas.find("logo");
+        container.marginTop(logoWidth(logo) * logo.height / logo.width / Scl.scl(1) + (Core.graphics.isPortrait() ? 64f : 34f));
+
         if(!Core.graphics.isPortrait()){
-            container.marginTop(60f);
             container.table(t -> {
                 t.defaults().size(size).pad(5).padTop(4f);
                 t.add(play);
@@ -182,7 +188,6 @@ public class MenuFragment{
             }).size(Float.NEGATIVE_INFINITY).pad(0f);
             if(centerLast) container.add(last);
         }else{
-            container.marginTop(0f);
             container.add(play);
             container.add(maps);
             container.row();

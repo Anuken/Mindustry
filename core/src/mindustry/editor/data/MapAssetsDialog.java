@@ -90,7 +90,7 @@ public class MapAssetsDialog extends BaseDialog{
     }
 
     void rebuildTypes(){
-        boolean portrait = Core.graphics.isPortrait(), small = mobile || Core.graphics.getWidth() < Scl.scl(1000f);
+        boolean compact = mobile && (Core.graphics.isPortrait() || Core.graphics.getWidth() < Scl.scl(940f));
 
         ImageButtonStyle infoStyle = new ImageButtonStyle(Styles.graySquarei){{
             up = Styles.flatDown;
@@ -110,10 +110,10 @@ public class MapAssetsDialog extends BaseDialog{
                 t.button(typeIcons[type.ordinal()], Styles.grayTogglei, () -> changeType(type))
                 .checked(b -> currentType == type).tooltip(type.localized());
             }
-            if(!portrait) t.image(Tex.whiteui, Pal.accent).size(4f, 50f);
+            if(!compact) t.image(Tex.whiteui, Pal.accent).size(4f, 50f);
         }).left();
 
-        if(portrait) types.row();
+        if(compact) types.row();
 
         types.table(t -> {
             t.defaults().height(50f).pad(4f);
@@ -123,18 +123,20 @@ public class MapAssetsDialog extends BaseDialog{
                 name.label(() -> currentType.localized());
             });
 
-            if(portrait){
+            if(compact){
                 t.add().growX();
                 t.button(Icon.info, infoStyle, this::showInfo).size(50f);
                 return;
             }
 
-            if(small){
-                t.button(Icon.info, infoStyle, () -> {}).size(50f).visible(() -> currentType == DataAssetType.patch)
-                .tooltip(true, tip -> tip.background(Styles.black8).margin(8f).add("@balance.editor").color(Color.lightGray).width(220f).wrap());
+            if(mobile){
                 t.add().growX();
+                t.button(Icon.info, infoStyle, () -> {}).size(50f)
+                .tooltip(true, tip -> tip.background(Styles.black8).margin(8f).add("@balance.editor").color(Color.lightGray).width(220f).wrap());
             }else{
-                t.add("@balance.editor").color(Pal.accent).growX().wrap().labelAlign(Align.center).visible(() -> currentType == DataAssetType.patch);
+                //hidden if there is no space for it
+                t.add("@balance.editor").color(Pal.accent).growX().wrap().labelAlign(Align.right).padRight(12f)
+                .with(l -> l.visible(() -> l.getWidth() > Scl.scl(50f) && l.getPrefHeight() <= Scl.scl(50f)));
             }
 
             t.button("@asset.guide", Icon.link, Styles.grayt, () -> Core.app.openURI(patchesGuideURL)).marginLeft(10f).size(200f, 50f);
@@ -143,11 +145,13 @@ public class MapAssetsDialog extends BaseDialog{
 
     void showInfo(){
         BaseDialog dialog = new BaseDialog("@asset.title");
-        dialog.cont.add("@balance.editor").width(400f).wrap().labelAlign(Align.center).padBottom(10f).row();
-        dialog.cont.table(Styles.grayPanel, t -> {
-            t.image(Icon.book).size(75f, 80f).scaling(Scaling.none);
-            t.add("@asset.guide").color(Pal.accent).growX().padLeft(8f);
-            t.button(Icon.link, Styles.clearNonei, () -> Core.app.openURI(patchesGuideURL)).size(75f, 80f);
+        dialog.cont.add("@balance.editor").width(400f).wrap().labelAlign(Align.center).padBottom(40f).row();
+        dialog.cont.table(t -> {
+            t.table(Tex.pane, i -> {
+                i.image(Icon.book).padLeft(14f).padRight(18f);
+                i.add("@asset.guide").color(Pal.accent).growX();
+            }).grow();
+            t.button(Icon.link, Styles.squarei, () -> Core.app.openURI(patchesGuideURL)).size(80f).padLeft(-4f);
         }).size(400f, 80f);
         dialog.addCloseButton();
         dialog.show();
