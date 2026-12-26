@@ -87,7 +87,7 @@ public class JumpStatement extends LogicStatement{
     @Override
     public void saveUI(){
         if(elem != null){
-            destIndex = dest == null ? -1 : dest.parent.getChildren().indexOf(dest);
+            destIndex = dest == null || dest.parent == null ? -1 : dest.parent.getChildren().indexOf(dest);
         }
     }
 

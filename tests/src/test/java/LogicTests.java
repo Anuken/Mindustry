@@ -1,5 +1,6 @@
 import arc.graphics.*;
 import mindustry.logic.*;
+import mindustry.logic.LogicHistory.*;
 import mindustry.logic.instructions.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.*;
@@ -453,5 +454,91 @@ public class LogicTests{
     @Test
     void crlfLabelsResolveToTheSameJumpLocationAsLfLabels(){
         assertDoesNotThrow(() -> load("loop:\r\njump loop always\r\n"));
+    }
+
+    @Test
+    void historyRecordsBackups(){
+        LogicHistory.backups.clear();
+
+        String p1s0 = "set a 1\nset b 2\nend\n";
+        String p1s1 = "set a 1\nset b 99\nend\n";
+        String p1s2 = "set a 1\nset b 99\nprint b\nend\n";
+        String p2s0 = "print \"hi\"\n";
+        String p2s1 = "print \"bye\"\n";
+
+        LogicHistory.record(101, p1s0, p1s1);
+        LogicHistory.record(202, p2s0, p2s1);
+        LogicHistory.record(101, p1s1, p1s2);
+
+        assertEquals(3, LogicHistory.backups.size);
+        Backup diff = LogicHistory.backups.first();
+        assertEquals(101, diff.buildId);
+        assertEquals(1, diff.startLine);
+        assertEquals("set b 2", diff.removed);
+        assertEquals("set b 99", diff.added);
+
+        assertTrue(LogicHistory.canUndo(101));
+        assertFalse(LogicHistory.canRedo(101));
+
+        String cur1 = LogicHistory.undo(101, p1s2);
+        assertEquals(p1s1, cur1);
+        assertTrue(LogicHistory.canUndo(101));
+        assertTrue(LogicHistory.canRedo(101));
+
+        cur1 = LogicHistory.undo(101, cur1);
+        assertEquals(p1s0, cur1);
+        assertFalse(LogicHistory.canUndo(101));
+
+        assertTrue(LogicHistory.canUndo(202));
+        assertEquals(p2s0, LogicHistory.undo(202, p2s1));
+        assertEquals(p2s1, LogicHistory.redo(202, p2s0));
+
+        cur1 = LogicHistory.redo(101, cur1);
+        assertEquals(p1s1, cur1);
+        String p1sBranch = "set a 42\nset b 99\nend\n";
+        LogicHistory.record(101, cur1, p1sBranch);
+        assertFalse(LogicHistory.canRedo(101));
+        assertEquals(p1s1, LogicHistory.undo(101, p1sBranch));
+    }
+
+    @Test
+    void historyCapsTotalBackups(){
+        LogicHistory.backups.clear();
+
+        String prev1 = "";
+        for(int i = 1; i <= 30; i++){
+            String next = "set x " + i + "\n";
+            LogicHistory.record(1, prev1, next);
+            prev1 = next;
+        }
+
+        String prev2 = "";
+        for(int i = 1; i <= 30; i++){
+            String next = "set y " + i + "\n";
+            LogicHistory.record(2, prev2, next);
+            prev2 = next;
+        }
+
+        assertEquals(LogicHistory.maxBackups, LogicHistory.backups.size);
+        assertEquals(50, LogicHistory.backups.size);
+
+        int undoCount1 = 0;
+        String cur1 = prev1;
+        while(LogicHistory.canUndo(1)){
+            cur1 = LogicHistory.undo(1, cur1);
+            assertNotNull(cur1);
+            undoCount1++;
+        }
+        assertEquals(20, undoCount1);
+        assertEquals("set x 10\n", cur1);
+        assertEquals(30, LogicHistory.backups.count(b -> b.buildId == 2));
+    }
+
+    @Test
+    void historyHandlesMismatch(){
+        LogicHistory.backups.clear();
+        LogicHistory.record(7, "set a 1\n", "set a 2\n");
+        assertNull(LogicHistory.undo(7, "they are different\n"));
+        assertFalse(LogicHistory.canUndo(7));
     }
 }
