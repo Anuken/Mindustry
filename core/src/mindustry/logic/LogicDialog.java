@@ -48,7 +48,10 @@ public class LogicDialog extends BaseDialog{
             wasRows = LogicCanvas.isCompact();
             wasPortrait = Core.graphics.isPortrait();
         });
-        hidden(() -> consumer.get(canvas.save()));
+        hidden(() -> {
+            canvas.commitChange();
+            consumer.get(canvas.save());
+        });
         onResize(() -> {
             if(wasRows != LogicCanvas.isCompact() || wasPortrait != Core.graphics.isPortrait()){
                 setup();
@@ -62,6 +65,18 @@ public class LogicDialog extends BaseDialog{
         keyDown(KeyCode.enter, () -> {
             if(Core.input.shift()){
                 showAddDialog();
+            }
+        });
+
+        keyDown(KeyCode.z, () -> {
+            if(Core.input.ctrl() && !(Core.scene.getKeyboardFocus() instanceof TextField)){
+                undo();
+            }
+        });
+
+        keyDown(KeyCode.y, () -> {
+            if(Core.input.ctrl() && !(Core.scene.getKeyboardFocus() instanceof TextField)){
+                redo();
             }
         });
 
@@ -130,12 +145,16 @@ public class LogicDialog extends BaseDialog{
                     }
 
                     t.button("@clear", Icon.cancel, style, () -> {
-                        ui.showConfirm("@logic.clear.confirm", () -> canvas.clearStatements());
+                        ui.showConfirm("@logic.clear.confirm", () -> {
+                            canvas.clearStatements();
+                            canvas.commitChange();
+                        });
                         dialog.hide();
                     }).marginLeft(12f).row();
 
                     t.button("@copy.clipboard", Icon.copy, style, () -> {
                         dialog.hide();
+                        canvas.commitChange();
                         Core.app.setClipboardText(canvas.save());
                     }).marginLeft(12f).row();
 
@@ -143,6 +162,7 @@ public class LogicDialog extends BaseDialog{
                         dialog.hide();
                         try{
                             canvas.load(Core.app.getClipboardText());
+                            canvas.commitChange();
                         }catch(Throwable e){
                             ui.showException(e);
                         }
@@ -250,7 +270,31 @@ public class LogicDialog extends BaseDialog{
             showAddDialog();
         }).disabled(t -> canvas.statements.getChildren().size >= LogicExecutor.maxInstructions);
 
+        buttons.button(Icon.undo, this::undo).size(64f, 64f).disabled(b -> !LogicHistory.canUndo(executorId())).tooltip("@logic.undo").name("undo");
+
+        buttons.button(Icon.redo, this::redo).size(64f, 64f).disabled(b -> !LogicHistory.canRedo(executorId())).tooltip("@logic.redo").name("redo");
+
         Core.app.post(canvas::rebuild);
+    }
+
+    public int executorId(){
+        return executor != null && executor.build != null ? executor.build.id : -1;
+    }
+
+    public void undo(){
+        canvas.commitChange();
+        String result = LogicHistory.undo(executorId(), canvas.save());
+        if(result != null){
+            canvas.restore(result);
+        }
+    }
+
+    public void redo(){
+        canvas.commitChange();
+        String result = LogicHistory.redo(executorId(), canvas.save());
+        if(result != null){
+            canvas.restore(result);
+        }
     }
 
     public boolean shouldShowVariables(){
@@ -364,6 +408,7 @@ public class LogicDialog extends BaseDialog{
             Log.err(t);
             canvas.load("");
         }
+        canvas.updateContext(executorId(), canvas.save());
         this.consumer = result -> {
             if(forceRestart || !result.equals(code)){
                 modified.get(result);

@@ -223,7 +223,10 @@ public abstract class LogicStatement{
                     }catch(Exception ignored){}
                 }
 
-                ui.picker.show(current, setter);
+                ui.picker.show(current, res -> {
+                    setter.get(res);
+                    if(LogicCanvas.canvas != null) LogicCanvas.canvas.commitChange();
+                });
             });
         }, Styles.logict, () -> {}).size(40f).padLeft(-11).color(table.color);
     }
@@ -308,6 +311,9 @@ public abstract class LogicStatement{
             Core.app.post(hitter::remove);
             t.actions(Actions.fadeOut(0.3f, Interp.fade), Actions.remove());
             hideCallback.run();
+            Core.app.post(() -> {
+                if(LogicCanvas.canvas != null) LogicCanvas.canvas.commitChange();
+            });
         };
 
         hitter.fillParent = true;
