@@ -30,6 +30,7 @@ public class Items{
 
         graphite = new Item("graphite", Color.valueOf("b2c6d2")){{
             cost = 1f;
+            hardness = 3;
         }};
 
         sand = new Item("sand", Color.valueOf("f7cba4")){{

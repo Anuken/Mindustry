@@ -78,7 +78,7 @@ public class Blocks{
 
     //ores
     oreCopper, oreLead, oreScrap, oreCoal, oreTitanium, oreThorium,
-    oreBeryllium, oreTungsten, oreCrystalThorium, wallOreThorium,
+    oreBeryllium, oreGraphite, oreTungsten, oreCrystalThorium, wallOreThorium,
 
     //wall ores
     wallOreBeryllium, graphiticWall, wallOreGraphite, wallOreTungsten,
@@ -1009,6 +1009,8 @@ public class Blocks{
         }};
 
         oreBeryllium = new OreBlock(Items.beryllium);
+
+        oreGraphite = new OreBlock(Items.graphite);
 
         oreTungsten = new OreBlock(Items.tungsten);
 
@@ -3187,6 +3189,7 @@ public class Blocks{
             researchCostMultiplier = 0.5f;
 
             drillMultipliers.put(Items.beryllium, 2f);
+            drillMultipliers.put(Items.graphite, 2f);
             liquidBoostIntensity = 1.75f;
 
             fogRadius = 4;
@@ -3218,6 +3221,7 @@ public class Blocks{
             fogRadius = 5;
 
             drillMultipliers.put(Items.beryllium, 2f);
+            drillMultipliers.put(Items.graphite, 2f);
             liquidBoostIntensity = 2f;
 
             //TODO different requirements
