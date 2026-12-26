@@ -22,8 +22,6 @@ public class BalancePatch{
     public @Nullable String description, author;
     /** Patches with a higher priority are loaded later, and override the ones before them. Ties are sorted by name. */
     public float priority;
-    /** Git blob hash. Null if this patch was added by a mod. */
-    public @Nullable String hash;
 
     public BalancePatch(String id, String data){
         this.id = id;

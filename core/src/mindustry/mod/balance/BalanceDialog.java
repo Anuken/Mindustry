@@ -7,6 +7,7 @@ import arc.scene.ui.*;
 import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
+import arc.util.Http.*;
 import mindustry.gen.*;
 import mindustry.graphics.*;
 import mindustry.ui.*;
@@ -33,7 +34,7 @@ public class BalanceDialog extends BaseDialog{
             rebuildButtons();
             rebuildCategories();
             rebuild();
-            if(!refreshed || balance.all().isEmpty()) downloadPatches();
+            if(!refreshed || balance.all().isEmpty()) downloadPatches(false);
         });
 
         makeButtonOverlay();
@@ -83,7 +84,7 @@ public class BalanceDialog extends BaseDialog{
             balance.disableAll();
             rebuild();
         });
-        buttons.button("@balance.refresh", Icon.refresh, this::downloadPatches);
+        buttons.button("@balance.refresh", Icon.refresh, () -> downloadPatches(true));
     }
 
     private void rebuildCategories(){
@@ -114,17 +115,22 @@ public class BalanceDialog extends BaseDialog{
         }).checked(b -> Structs.eq(categoryFilter, category)).minWidth(80f).get().getLabelCell().pad(0f, 10f, 0f, 10f);
     }
 
-    private void downloadPatches(){
+    private void downloadPatches(boolean manual){
         refreshed = true;
-        ui.loadfrag.show("@balance.downloading");
-        BalancePatchLoader.load((result, complete) -> {
-            ui.loadfrag.hide();
-            balance.set(result, complete);
+
+        //cached patches can be used in the meantime
+        boolean quiet = !manual && balanceCacheFile.exists();
+        if(!quiet) ui.loadfrag.show("@balance.downloading");
+
+        BalancePatchLoader.fetch(result -> {
+            if(!quiet) ui.loadfrag.hide();
+            balance.set(result);
             rebuildCategories();
             rebuild();
         }, err -> {
+            if(quiet) return;
             ui.loadfrag.hide();
-            ui.showException(err);
+            ui.showErrorMessage(Core.bundle.format("connectfail", err instanceof HttpStatusException st ? Strings.capitalize(st.status.toString().toLowerCase()) : Core.bundle.get("error.io")));
         });
     }
 

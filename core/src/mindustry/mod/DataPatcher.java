@@ -251,7 +251,8 @@ public class DataPatcher{
                 visitStack.clear();
 
                 set.name = value.getString("name", "");
-                value.remove("name"); //patchsets can have a name, ignore it if present
+                //patchsets can have these, ignore them if present
+                for(String field : PatchAsset.metaFields) value.remove(field);
                 for(var child : value){
                     assign(root, child.name, child, null, null, null);
                 }
@@ -279,6 +280,8 @@ public class DataPatcher{
         if(!applied) return;
 
         callContentRemove();
+        //the copy may have been made while a map with old IDs was loading
+        contentLoader.setTemporaryMapper(Vars.content.getTemporaryMapper());
         Vars.content = contentLoader;
         applied = false;
 

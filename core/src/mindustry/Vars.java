@@ -92,6 +92,8 @@ public class Vars implements Loadable{
     public static final String[] modJsonURLs = {"https://raw.githubusercontent.com/Anuken/MindustryMods/master/mods.json", "https://cdn.jsdelivr.net/gh/anuken/mindustrymods/mods.json"};
     /** URLs to the JSON file containing players banned from Steam. */
     public static final String[] steamBansURLs = {"https://raw.githubusercontent.com/Anuken/MindustrySteamBans/master/data.json", "https://cdn.jsdelivr.net/gh/anuken/mindustrysteambans/data.json"};
+    /** URLs to the zip file containing all balance patches. */
+    public static final String[] balancePatchURLs = {"https://raw.githubusercontent.com/Mindustry-Balancing/Balance-Patches/automated/patches.zip", "https://cdn.jsdelivr.net/gh/mindustry-balancing/balance-patches@automated/patches.zip"};
     /** URL of the github issue report template. */
     public static final String reportIssueURL = "https://github.com/Anuken/Mindustry/issues/new?labels=bug&template=bug_report.md";
     /** list of built-in servers.*/
@@ -247,6 +249,8 @@ public class Vars implements Loadable{
     public static Fi launchIDFile;
     /** local cache of server list */
     public static Fi serverCacheFile;
+    /** local cache of balance patches */
+    public static Fi balanceCacheFile;
     /** empty map, indicates no current map */
     public static Map emptyMap;
     /** empty tile for payloads */
@@ -347,6 +351,7 @@ public class Vars implements Loadable{
         schematicDirectory = dataDirectory.child("schematics/");
         bebuildDirectory = dataDirectory.child("be_builds/");
         serverCacheFile = dataDirectory.child("server_list.json");
+        balanceCacheFile = dataDirectory.child("balance_patches.zip");
         emptyMap = new Map(new StringMap());
 
         if(tree == null) tree = new FileTree();

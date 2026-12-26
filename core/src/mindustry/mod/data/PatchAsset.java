@@ -13,6 +13,9 @@ import java.util.*;
 public class PatchAsset extends DataAsset{
     private static final JsonValue emptyValue = new JsonValue("error");
 
+    /** Fields that describe the patch itself. */
+    public static final String[] metaFields = {"name", "description", "author", "category", "priority"};
+
     /** Raw string value, containing original formatting. */
     public String patch = "";
     /** Parsed JSON value. Can be an empty error value if parsing failed. */

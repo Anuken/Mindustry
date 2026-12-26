@@ -3,15 +3,12 @@ package mindustry.mod.balance;
 import arc.*;
 import arc.struct.*;
 import arc.util.*;
-import arc.util.serialization.*;
-import arc.util.serialization.Jval.*;
 import mindustry.mod.data.*;
 
 import static mindustry.Vars.*;
 
 public class BalancePatches{
     private static final String settingsKey = "balancepatches-enabled";
-    private static final String[] metaFields = {"description", "author", "priority", "category"};
 
     private final Seq<BalancePatch> patches = new Seq<>(), modPatches = new Seq<>();
     private final ObjectSet<String> enabled = new ObjectSet<>();
@@ -47,25 +44,13 @@ public class BalancePatches{
         modPatches.add(patch);
     }
 
-    /** @param complete if false, patches that are missing from the new list are kept */
-    public void set(Seq<BalancePatch> newPatches, boolean complete){
-        Seq<BalancePatch> result = newPatches.copy();
+    /** Replaces all downloaded patches. */
+    public void set(Seq<BalancePatch> newPatches){
+        patches.set(newPatches);
 
-        if(!complete){
-            for(BalancePatch old : patches){
-                if(!result.contains(p -> p.id.equals(old.id))) result.add(old);
-            }
-        }
-
-        patches.set(result);
-
-        if(complete){
-            Seq<BalancePatch> all = all();
-            enabled.removeAll(enabled.toSeq().select(id -> !all.contains(p -> p.id.equals(id))));
-            save();
-        }
-
-        BalancePatchLoader.saveCached(patches);
+        Seq<BalancePatch> all = all();
+        enabled.removeAll(enabled.toSeq().select(id -> !all.contains(p -> p.id.equals(id))));
+        save();
     }
 
     public Seq<BalancePatch> all(){
@@ -92,11 +77,7 @@ public class BalancePatches{
 
     public Seq<PatchAsset> createAssets(){
         return active().map(patch -> {
-            Jval json = Jval.read(patch.data);
-            //these would show up as errors
-            for(String field : metaFields) json.remove(field);
-
-            PatchAsset asset = new PatchAsset(json.toString(Jformat.plain));
+            PatchAsset asset = new PatchAsset(patch.data);
             asset.setPath("balance/" + patch.id);
             return asset;
         });

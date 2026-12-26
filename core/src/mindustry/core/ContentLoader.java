@@ -210,6 +210,10 @@ public class ContentLoader{
         this.temporaryMapper = temporaryMapper;
     }
 
+    public @Nullable MappableContent[][] getTemporaryMapper(){
+        return temporaryMapper;
+    }
+
     /** @return the last registered content with the specified name. Note that the content loader makes no attempt to resolve name conflicts. This method can be unreliable. */
     public @Nullable MappableContent byName(String name){
         return nameMap.get(name);

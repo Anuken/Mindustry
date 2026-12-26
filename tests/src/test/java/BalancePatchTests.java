@@ -13,6 +13,7 @@ import mindustry.world.blocks.defense.turrets.*;
 import org.junit.jupiter.api.*;
 
 import java.io.*;
+import java.util.zip.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -119,6 +120,22 @@ public class BalancePatchTests{
     }
 
     @Test
+    void mapPatchMetadata(){
+        loadMap("""
+        name: Flare Buff
+        author: Someone
+        description: Makes flares stronger.
+        category: units
+        priority: 2
+        unit.flare.health: 100
+        """);
+
+        assertNoWarnings();
+        assertEquals(100f, UnitTypes.flare.health);
+        assertEquals("Flare Buff", Vars.state.data.getPatches().first().name);
+    }
+
+    @Test
     void mapPatchesOverride(){
         enable("""
         priority: 100
@@ -203,6 +220,48 @@ public class BalancePatchTests{
         }
     }
 
+    //old maps have their own block IDs, those should not be used after leaving the map
+    @Test
+    void oldMaps(){
+        enable("unit.flare.health: 100");
+
+        for(String map : new String[]{"default/fork", "serpulo/frozenForest"}){
+            Vars.world.loadMap(Vars.maps.loadInternalMap(map));
+            assertNoWarnings();
+            assertEquals(100f, UnitTypes.flare.health);
+
+            Vars.logic.reset();
+            for(var block : Vars.content.blocks()){
+                assertSame(block, Vars.content.block(block.id), map);
+            }
+        }
+    }
+
+    @Test
+    void cachedZip() throws Exception{
+        try(var zip = new ZipOutputStream(Vars.balanceCacheFile.write())){
+            zip.putNextEntry(new ZipEntry("patches/flare.json"));
+            zip.write("unit.flare.health: 100".getBytes());
+            zip.putNextEntry(new ZipEntry("patches/silicon/edit.json"));
+            zip.write("name: Silicon Edit".getBytes());
+            zip.putNextEntry(new ZipEntry("patches/broken.json"));
+            zip.write("broken {".getBytes());
+        }
+
+        Vars.balance.load();
+        Vars.balanceCacheFile.delete();
+
+        var patches = Vars.balance.all();
+        assertEquals(Seq.with("flare", "Silicon Edit"), patches.map(p -> p.name));
+        assertEquals("silicon", patches.get(1).category);
+
+        Vars.balance.toggle(patches.first());
+        loadMap();
+
+        assertNoWarnings();
+        assertEquals(100f, UnitTypes.flare.health);
+    }
+
     @Test
     void javaMod(){
         var patch = new BalancePatch("bingus/flare.json", "unit.flare.health: 100");
@@ -211,7 +270,7 @@ public class BalancePatchTests{
 
         Vars.balance.toggle(patch);
         //refreshing the list should not remove it
-        Vars.balance.set(new Seq<>(), true);
+        Vars.balance.set(new Seq<>());
         loadMap();
 
         assertNoWarnings();
