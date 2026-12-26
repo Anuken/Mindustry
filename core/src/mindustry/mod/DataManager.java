@@ -44,7 +44,7 @@ public class DataManager{
         var all = getAllPatches();
         patcher.apply(all, getContent(), reloadArrays);
 
-        //the patcher removes patches for other planets
+        //removes patches for other planets
         balancePatches.removeAll(p -> !all.contains(p, true));
         patches.removeAll(p -> !all.contains(p, true));
     }

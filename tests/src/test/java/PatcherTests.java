@@ -1,9 +1,12 @@
+import arc.*;
+import arc.func.*;
 import arc.struct.*;
 import mindustry.*;
 import mindustry.ai.*;
 import mindustry.content.*;
 import mindustry.entities.abilities.*;
 import mindustry.entities.bullet.*;
+import mindustry.game.EventType.*;
 import mindustry.gen.*;
 import mindustry.mod.data.*;
 import mindustry.type.*;
@@ -705,5 +708,27 @@ public class PatcherTests{
         """);
 
         assertNoWarnings();
+    }
+
+    //patches should not keep the block IDs of old maps
+    @ParameterizedTest
+    @ValueSource(strings = {"default/fork", "serpulo/frozenForest"})
+    void oldMaps(String map){
+        Cons<DataPatchLoadEvent> listener = event -> event.assets.add(new PatchAsset("unit.flare.health: 1000"));
+        Events.on(DataPatchLoadEvent.class, listener);
+
+        try{
+            Vars.world.loadMap(Vars.maps.loadInternalMap(map));
+        }finally{
+            Events.remove(DataPatchLoadEvent.class, listener);
+        }
+
+        assertNoWarnings();
+        assertEquals(1000f, UnitTypes.flare.health);
+
+        Vars.logic.reset();
+        for(var block : Vars.content.blocks()){
+            assertSame(block, Vars.content.block(block.id));
+        }
     }
 }

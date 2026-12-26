@@ -88,7 +88,7 @@ public class BalancePatchTests{
     void disabled(){
         float health = UnitTypes.flare.health;
 
-        enable("unit.flare.health: 100");
+        enable("unit.flare.health: 1000");
         Vars.balance.disableAll();
         loadMap();
 
@@ -100,21 +100,21 @@ public class BalancePatchTests{
         enable("""
         priority: 2
         unit.flare: {
-            health: 100
+            health: 1000
             speed: 5
         }
         """,
         """
         priority: 1
         unit.flare: {
-            health: 50
+            health: 500
             armor: 3
         }
         """);
         loadMap();
 
         assertNoWarnings();
-        assertEquals(100f, UnitTypes.flare.health);
+        assertEquals(1000f, UnitTypes.flare.health);
         assertEquals(5f, UnitTypes.flare.speed);
         assertEquals(3f, UnitTypes.flare.armor);
     }
@@ -127,11 +127,11 @@ public class BalancePatchTests{
         description: Makes flares stronger.
         category: units
         priority: 2
-        unit.flare.health: 100
+        unit.flare.health: 1000
         """);
 
         assertNoWarnings();
-        assertEquals(100f, UnitTypes.flare.health);
+        assertEquals(1000f, UnitTypes.flare.health);
         assertEquals("Flare Buff", Vars.state.data.getPatches().first().name);
     }
 
@@ -140,14 +140,14 @@ public class BalancePatchTests{
         enable("""
         priority: 100
         unit.flare: {
-            health: 100
+            health: 1000
             speed: 5
         }
         """);
-        loadMap("unit.flare.health: 200");
+        loadMap("unit.flare.health: 2000");
 
         assertNoWarnings();
-        assertEquals(200f, UnitTypes.flare.health);
+        assertEquals(2000f, UnitTypes.flare.health);
         assertEquals(5f, UnitTypes.flare.speed);
     }
 
@@ -156,14 +156,14 @@ public class BalancePatchTests{
         float health = UnitTypes.flare.health;
         Fi file = Vars.saveDirectory.child("balance.msav");
 
-        enable("unit.flare.health: 100");
+        enable("unit.flare.health: 1000");
         Vars.world.loadMap(Vars.maps.loadInternalMap("serpulo/groundZero"));
-        assertEquals(100f, UnitTypes.flare.health);
+        assertEquals(1000f, UnitTypes.flare.health);
 
         SaveIO.save(file);
         Vars.logic.reset();
         SaveIO.load(file);
-        assertEquals(100f, UnitTypes.flare.health);
+        assertEquals(1000f, UnitTypes.flare.health);
 
         Vars.logic.reset();
         Vars.balance.disableAll();
@@ -175,8 +175,8 @@ public class BalancePatchTests{
     void multiplayer() throws Exception{
         float speed = UnitTypes.flare.speed;
 
-        enable("unit.flare.health: 100");
-        loadMap("unit.dagger.health: 200");
+        enable("unit.flare.health: 1000");
+        loadMap("unit.dagger.health: 2000");
 
         var stream = new ByteArrayOutputStream();
         SaveIO.getSaveWriter().writeDataPatches(new DataOutputStream(stream), false, Vars.state.data.getNetworkAssets());
@@ -195,8 +195,8 @@ public class BalancePatchTests{
         try{
             SaveIO.getSaveWriter().readDataPatches(new DataInputStream(new ByteArrayInputStream(stream.toByteArray())), new SaveReadState(Vars.world.context));
 
-            assertEquals(100f, UnitTypes.flare.health);
-            assertEquals(200f, UnitTypes.dagger.health);
+            assertEquals(1000f, UnitTypes.flare.health);
+            assertEquals(2000f, UnitTypes.dagger.health);
             assertEquals(speed, UnitTypes.flare.speed, "Clients must only use the patches of the server.");
         }finally{
             Vars.net = prev;
@@ -207,44 +207,30 @@ public class BalancePatchTests{
     void editor(){
         float health = UnitTypes.flare.health;
 
-        enable("unit.flare.health: 100");
+        enable("unit.flare.health: 1000");
         Vars.editor = new MapEditor();
 
         try{
-            Vars.editor.load(() -> loadMap("unit.dagger.health: 200"));
+            Vars.editor.load(() -> loadMap("unit.dagger.health: 2000"));
 
             assertEquals(health, UnitTypes.flare.health);
-            assertEquals(200f, UnitTypes.dagger.health);
+            assertEquals(2000f, UnitTypes.dagger.health);
         }finally{
             Vars.editor = null;
-        }
-    }
-
-    //old maps have their own block IDs, those should not be used after leaving the map
-    @Test
-    void oldMaps(){
-        enable("unit.flare.health: 100");
-
-        for(String map : new String[]{"default/fork", "serpulo/frozenForest"}){
-            Vars.world.loadMap(Vars.maps.loadInternalMap(map));
-            assertNoWarnings();
-            assertEquals(100f, UnitTypes.flare.health);
-
-            Vars.logic.reset();
-            for(var block : Vars.content.blocks()){
-                assertSame(block, Vars.content.block(block.id), map);
-            }
         }
     }
 
     @Test
     void cachedZip() throws Exception{
         try(var zip = new ZipOutputStream(Vars.balanceCacheFile.write())){
-            zip.putNextEntry(new ZipEntry("patches/flare.json"));
-            zip.write("unit.flare.health: 100".getBytes());
-            zip.putNextEntry(new ZipEntry("patches/silicon/edit.json"));
-            zip.write("name: Silicon Edit".getBytes());
-            zip.putNextEntry(new ZipEntry("patches/broken.json"));
+            zip.putNextEntry(new ZipEntry("flare.json"));
+            zip.write("unit.flare.health: 1000".getBytes());
+            zip.putNextEntry(new ZipEntry("silicon.json"));
+            zip.write("""
+            name: Silicon Edit
+            category: crafting
+            """.getBytes());
+            zip.putNextEntry(new ZipEntry("broken.json"));
             zip.write("broken {".getBytes());
         }
 
@@ -253,18 +239,18 @@ public class BalancePatchTests{
 
         var patches = Vars.balance.all();
         assertEquals(Seq.with("flare", "Silicon Edit"), patches.map(p -> p.name));
-        assertEquals("silicon", patches.get(1).category);
+        assertEquals("crafting", patches.get(1).category);
 
         Vars.balance.toggle(patches.first());
         loadMap();
 
         assertNoWarnings();
-        assertEquals(100f, UnitTypes.flare.health);
+        assertEquals(1000f, UnitTypes.flare.health);
     }
 
     @Test
     void javaMod(){
-        var patch = new BalancePatch("bingus/flare.json", "unit.flare.health: 100");
+        var patch = new BalancePatch("bingus/flare.json", "unit.flare.health: 1000");
         Vars.balance.add(patch);
         assertEquals("bingus", patch.category);
 
@@ -274,28 +260,31 @@ public class BalancePatchTests{
         loadMap();
 
         assertNoWarnings();
-        assertEquals(100f, UnitTypes.flare.health);
+        assertEquals(1000f, UnitTypes.flare.health);
     }
 
     @Test
     void jsonMod(){
+        float health = UnitTypes.flare.health;
         Fi folder = Vars.modDirectory.child("bingus");
         folder.child("mod.json").writeString("""
         name: bingus
         displayName: Bingus Mod
         minGameVersion: 154
         """);
-        folder.child("balance").child("flare.json").writeString("""
+        folder.child("patches").child("balance").child("air").child("flare.json").writeString("""
         name: Flare Buff
-        unit.flare.health: 100
+        unit.flare.health: 1000
         """);
 
         Vars.mods.load();
+        Vars.mods.loadModPatches();
         Vars.balance.load();
         Vars.mods.removeMod(Vars.mods.getMod("bingus"));
+        assertEquals(health, UnitTypes.flare.health, "Balance patches must be enabled first.");
 
-        var patch = Vars.balance.all().find(p -> p.id.equals("bingus/flare.json"));
-        assertNotNull(patch, "The patch must be loaded from the balance folder.");
+        var patch = Vars.balance.all().find(p -> p.id.equals("bingus/air/flare.json"));
+        assertNotNull(patch, "The patch must be loaded from the patches/balance folder.");
         assertEquals("Flare Buff", patch.name);
         assertEquals("Bingus Mod", patch.category);
 
@@ -303,6 +292,6 @@ public class BalancePatchTests{
         loadMap();
 
         assertNoWarnings();
-        assertEquals(100f, UnitTypes.flare.health);
+        assertEquals(1000f, UnitTypes.flare.health);
     }
 }

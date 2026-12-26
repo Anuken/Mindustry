@@ -82,7 +82,8 @@ public abstract class SaveVersion extends SaveFileReader{
     @Override
     public void write(DataOutputStream stream, SaveOptions options) throws IOException{
         writeRegion("meta", stream, out -> writeMeta(out, options.extraTags));
-        writeRegion("patches", stream, out -> writeDataPatches(out, options.embedAssets));
+        //balance patches are not part of the map and are never saved
+        writeRegion("patches", stream, out -> writeDataPatches(out, options.embedAssets, state.data.getAllAssets()));
         writeRegion("content", stream, this::writeContentHeader);
         writeRegion("map", stream, this::writeMap);
         writeRegion("entities", stream, this::writeEntities);
@@ -608,11 +609,6 @@ public abstract class SaveVersion extends SaveFileReader{
 
         //now that patches are loaded, the rules can actually be read
         readRules(saveState);
-    }
-
-    public void writeDataPatches(DataOutput stream, boolean forceEmbed) throws IOException{
-        //balance patches are not part of the map, so they are never saved
-        writeDataPatches(stream, forceEmbed, state.data.getAllAssets());
     }
 
     public void writeDataPatches(DataOutput stream, boolean forceEmbed, Seq<DataAsset> assets) throws IOException{

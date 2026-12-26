@@ -18,7 +18,8 @@ import static mindustry.Vars.*;
 public class BalanceDialog extends BaseDialog{
     private static final String feedbackURL = "https://github.com/Mindustry-Balancing/Balance-Patches";
 
-    private boolean refreshed;
+    private final Timekeeper downloadTimer = Timekeeper.ofSeconds(60f), refreshTimer = Timekeeper.ofSeconds(2f);
+    private boolean downloading;
     private TextField searchField;
     private @Nullable String searchString, categoryFilter;
     private Table list, categories;
@@ -34,7 +35,7 @@ public class BalanceDialog extends BaseDialog{
             rebuildButtons();
             rebuildCategories();
             rebuild();
-            if(!refreshed || balance.all().isEmpty()) downloadPatches(false);
+            if(downloadTimer.get()) downloadPatches(balanceCacheFile.exists());
         });
 
         makeButtonOverlay();
@@ -73,6 +74,8 @@ public class BalanceDialog extends BaseDialog{
         cont.row();
 
         cont.pane(t -> list = t).scrollX(false).grow().top();
+
+        downloadPatches(true);
     }
 
     private void rebuildButtons(){
@@ -84,7 +87,9 @@ public class BalanceDialog extends BaseDialog{
             balance.disableAll();
             rebuild();
         });
-        buttons.button("@balance.refresh", Icon.refresh, () -> downloadPatches(true));
+        buttons.button("@balance.refresh", Icon.refresh, () -> {
+            if(refreshTimer.poll()) downloadPatches(false);
+        });
     }
 
     private void rebuildCategories(){
@@ -115,19 +120,20 @@ public class BalanceDialog extends BaseDialog{
         }).checked(b -> Structs.eq(categoryFilter, category)).minWidth(80f).get().getLabelCell().pad(0f, 10f, 0f, 10f);
     }
 
-    private void downloadPatches(boolean manual){
-        refreshed = true;
-
-        //cached patches can be used in the meantime
-        boolean quiet = !manual && balanceCacheFile.exists();
+    private void downloadPatches(boolean quiet){
+        downloadTimer.reset();
+        downloading = true;
         if(!quiet) ui.loadfrag.show("@balance.downloading");
 
         BalancePatchLoader.fetch(result -> {
+            downloading = false;
             if(!quiet) ui.loadfrag.hide();
             balance.set(result);
             rebuildCategories();
             rebuild();
         }, err -> {
+            downloading = false;
+            rebuild();
             if(quiet) return;
             ui.loadfrag.hide();
             ui.showErrorMessage(Core.bundle.format("connectfail", err instanceof HttpStatusException st ? Strings.capitalize(st.status.toString().toLowerCase()) : Core.bundle.get("error.io")));
@@ -171,7 +177,7 @@ public class BalanceDialog extends BaseDialog{
         }
 
         if(list.getChildren().isEmpty()){
-            list.add("@balance.none").pad(20f);
+            list.add(downloading ? "@balance.downloading" : "@balance.none").pad(20f);
         }
     }
 

@@ -1,12 +1,10 @@
 package mindustry.mod.balance;
 
 import arc.*;
-import arc.files.*;
 import arc.func.*;
 import arc.struct.*;
 import arc.util.*;
 import arc.util.io.*;
-import mindustry.mod.data.*;
 
 import java.io.*;
 import java.util.zip.*;
@@ -20,9 +18,10 @@ public class BalancePatchLoader{
     }
 
     private static void fetch(int index, Cons<Seq<BalancePatch>> done, Cons<Throwable> failed){
-        Http.get(balancePatchURLs[index], res -> {
+        String url = balancePatchURLs[index];
+        Http.get(url, res -> {
             byte[] data = res.getResult();
-            Seq<BalancePatch> patches = read(data);
+            Seq<BalancePatch> patches = read(url.substring(url.lastIndexOf('/') + 1), data);
 
             try{
                 balanceCacheFile.writeBytes(data);
@@ -33,11 +32,10 @@ public class BalancePatchLoader{
             Core.app.post(() -> done.get(patches));
         }, err -> {
             if(index < balancePatchURLs.length - 1){
-                //attempt fetching from the next URL upon failure
-                Log.warn("Failed to fetch balance patches from @: @", balancePatchURLs[index], Strings.getSimpleMessage(err));
+                Log.warn("Failed to download balance patches from @: @", url, Strings.getSimpleMessage(err));
                 fetch(index + 1, done, failed);
             }else{
-                Log.err("Failed to fetch balance patches", err);
+                Log.err("Failed to download balance patches", err);
                 Core.app.post(() -> failed.get(err));
             }
         });
@@ -45,38 +43,28 @@ public class BalancePatchLoader{
 
     public static Seq<BalancePatch> loadCached(){
         try{
-            if(balanceCacheFile.exists()) return read(balanceCacheFile.readBytes());
+            if(balanceCacheFile.exists()) return read(balanceCacheFile.name(), balanceCacheFile.readBytes());
         }catch(Exception e){
             Log.err("Failed to load cached balance patches", e);
         }
         return new Seq<>();
     }
 
-    private static Seq<BalancePatch> read(byte[] data) throws IOException{
-        Seq<BalancePatch> result = new Seq<>();
-        boolean valid = false;
+    private static Seq<BalancePatch> read(String name, byte[] data) throws IOException{
+        if(data.length < 2 || data[0] != 'P' || data[1] != 'K') throw new IOException(name + " is not a zip file.");
 
+        Seq<BalancePatch> result = new Seq<>();
         try(ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(data))){
             ZipEntry entry;
             while((entry = zip.getNextEntry()) != null){
-                valid = true;
-                Fi file = new Fi(entry.getName());
-                if(entry.isDirectory() || !DataAssetType.patch.extensions.contains(file.extension())) continue;
-
                 try{
-                    BalancePatch patch = new BalancePatch(entry.getName(), new String(Streams.copyBytes(zip), Strings.utf8));
-                    //patches/silicon/edit.json -> silicon
-                    String[] path = entry.getName().split("/");
-                    if(patch.category.isEmpty() && path.length > 2) patch.category = path[1];
-                    result.add(patch);
+                    result.add(new BalancePatch(entry.getName(), new String(Streams.copyBytes(zip), Strings.utf8)));
                 }catch(RuntimeException e){
                     Log.err("Invalid balance patch '" + entry.getName() + "'", e);
                 }
             }
         }
 
-        //anything that isn't a zip reads as an empty one
-        if(!valid) throw new IOException("Not a zip file.");
         return result;
     }
 }

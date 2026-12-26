@@ -20,7 +20,7 @@ public class BalancePatch{
     public final String id, data;
     public String name, category;
     public @Nullable String description, author;
-    /** Patches with a higher priority are loaded later, and override the ones before them. Ties are sorted by name. */
+    /** Patches with a higher priority are loaded after lower priorities. Ties are sorted by name. */
     public float priority;
 
     public BalancePatch(String id, String data){

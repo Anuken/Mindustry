@@ -251,8 +251,8 @@ public class DataPatcher{
                 visitStack.clear();
 
                 set.name = value.getString("name", "");
-                //patchsets can have these, ignore them if present
-                for(String field : PatchAsset.metaFields) value.remove(field);
+                //ignore patchset metadata
+                for(String field : PatchAsset.metadataFields) value.remove(field);
                 for(var child : value){
                     assign(root, child.name, child, null, null, null);
                 }

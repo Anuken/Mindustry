@@ -1,6 +1,7 @@
 package mindustry.mod.balance;
 
 import arc.*;
+import arc.files.*;
 import arc.struct.*;
 import arc.util.*;
 import mindustry.mod.data.*;
@@ -21,20 +22,20 @@ public class BalancePatches{
 
         patches.set(BalancePatchLoader.loadCached());
 
-        mods.listFiles("balance", (mod, file) -> {
-            if(!DataAssetType.patch.extensions.contains(file.extension())) return;
-
-            try{
-                BalancePatch patch = new BalancePatch(mod.name + "/" + file.name(), file.readString());
-                if(patch.category.isEmpty()) patch.category = mod.meta.displayName;
-                add(patch);
-            }catch(Throwable t){
-                Log.err("Failed to load mod balance patch '" + file + "'", t);
+        mods.eachEnabled(mod -> {
+            for(Fi file : mod.root.child("patches").child("balance").findAll(f -> DataAssetType.patch.extensions.contains(f.extension()))){
+                try{
+                    BalancePatch patch = new BalancePatch(mod.name + "/" + file.path().split("patches/balance/")[1], file.readString());
+                    if(patch.category.isEmpty()) patch.category = mod.meta.displayName;
+                    add(patch);
+                }catch(Throwable t){
+                    Log.err("Failed to load mod balance patch '" + file + "'", t);
+                }
             }
         });
     }
 
-    /** Adds a patch from a mod, with an ID like "modname/patch.json". This has to be done on every launch. JSON mods can use the 'balance' folder instead. */
+    /** Adds a patch from code. The ID must be unique and stay the same, as it is used to save whether the patch is enabled. */
     public void add(BalancePatch patch){
         if(patch.category.isEmpty() && patch.id.contains("/")) patch.category = patch.id.substring(0, patch.id.indexOf('/'));
         modPatches.add(patch);
