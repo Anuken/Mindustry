@@ -13,7 +13,7 @@ import mindustry.mod.data.*;
 import mindustry.net.*;
 
 public class DataManager{
-    private DataPatcher patcher = new DataPatcher();
+    DataPatcher patcher = new DataPatcher();
     private DataImagePacker packer = new DataImagePacker();
     private DataAudioLoader soundLoader = new DataAudioLoader();
     private DataBundleLoader bundleLoader = new DataBundleLoader();
@@ -29,24 +29,9 @@ public class DataManager{
 
     public void reloadContent(boolean reloadArrays){
 
-        applyPatches(reloadArrays);
+        patcher.apply(getAllPatches(), getContent(), reloadArrays);
 
         rebuildOrderedAssets();
-    }
-
-    private void applyPatches(boolean reloadArrays){
-        var patches = getPatches();
-        if(balancePatches.isEmpty()){
-            patcher.apply(patches, getContent(), reloadArrays);
-            return;
-        }
-
-        var all = getAllPatches();
-        patcher.apply(all, getContent(), reloadArrays);
-
-        //removes patches for other planets
-        balancePatches.removeAll(p -> !all.contains(p, true));
-        patches.removeAll(p -> !all.contains(p, true));
     }
 
     public void regenerateContentSprites(boolean forcePack){
@@ -192,7 +177,7 @@ public class DataManager{
         if(patches != getPatches()) getPatches().set(patches);
 
         patcher.unapply();
-        applyPatches(true);
+        patcher.apply(getAllPatches(), getContent());
 
         rebuildOrderedAssets();
     }
@@ -250,7 +235,7 @@ public class DataManager{
             packer.pack(getImages());
         }
 
-        applyPatches(true);
+        patcher.apply(getAllPatches(), getContent());
 
         rebuildOrderedAssets();
     }
@@ -293,7 +278,7 @@ public class DataManager{
     }
 
     public Seq<DataAsset> getNetworkAssets(){
-        return new Seq<DataAsset>().addAll(balancePatches).addAll(orderedAssets);
+        return new Seq<DataAsset>().addAll(balancePatches).addAll(orderedAssets).removeAll(a -> a instanceof PatchAsset p && p.skipped);
     }
 
     public boolean hasAssetPath(DataAssetType type, String path){

@@ -222,6 +222,22 @@ public class BalancePatchTests{
     }
 
     @Test
+    void otherPlanets(){
+        float health = UnitTypes.flare.health;
+
+        enable("""
+        requiredPlanets: erekir
+        unit.flare.health: 1000
+        """, "unit.dagger.health: 1000");
+        loadMap();
+
+        assertNoWarnings();
+        assertEquals(health, UnitTypes.flare.health);
+        assertEquals(1000f, UnitTypes.dagger.health);
+        assertEquals(1, Vars.state.data.getNetworkAssets().size);
+    }
+
+    @Test
     void multiplayer() throws Exception{
         float speed = UnitTypes.flare.speed;
 

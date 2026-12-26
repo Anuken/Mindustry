@@ -22,6 +22,8 @@ public class PatchAsset extends DataAsset{
     public JsonValue json = emptyValue;
     /** True if an error was encountered. */
     public boolean error;
+    /** True if this patch is not used, because it requires a different planet. */
+    public boolean skipped;
     /** Warnings encountered during patching. */
     public Seq<String> warnings = new Seq<>();
 
