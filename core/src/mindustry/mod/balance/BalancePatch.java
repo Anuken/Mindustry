@@ -2,6 +2,7 @@ package mindustry.mod.balance;
 
 import arc.util.*;
 import arc.util.serialization.*;
+import arc.util.serialization.Jval.*;
 
 import java.util.*;
 
@@ -31,6 +32,13 @@ public class BalancePatch{
         description = json.getString("description", null);
         author = json.getString("author", null);
         priority = json.getFloat("priority", 0f);
+    }
+
+    /** @return the contents of a patch without formatting. The category is ignored, as it gets added when patches are zipped. */
+    static String getContents(String data){
+        Jval json = Jval.read(data);
+        json.remove("category");
+        return json.toString(Jformat.plain);
     }
 
     public boolean matches(String query){

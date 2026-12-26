@@ -67,6 +67,28 @@ public class BalancePatches{
         save();
     }
 
+    /** Enables only the downloaded patches that have the same contents as one of the files. Used by servers. */
+    public void enableFiles(Seq<Fi> files){
+        patches.each(p -> enabled.remove(p.id));
+
+        for(Fi file : files){
+            try{
+                String contents = BalancePatch.getContents(file.readString());
+                BalancePatch patch = patches.find(p -> BalancePatch.getContents(p.data).equals(contents));
+
+                if(patch != null){
+                    enabled.add(patch.id);
+                    Log.info("Enabled balance patch '@'.", patch.name);
+                }else{
+                    Log.warn("'@' is not the same as any downloaded balance patch, ignoring. It may be outdated.", file.name());
+                }
+            }catch(Exception e){
+                Log.err("Failed to read balance patch '" + file + "'", e);
+            }
+        }
+        save();
+    }
+
     public void disableAll(){
         enabled.clear();
         save();

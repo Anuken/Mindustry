@@ -1,4 +1,5 @@
 import arc.files.*;
+import com.sun.net.httpserver.*;
 import arc.struct.*;
 import mindustry.*;
 import mindustry.content.*;
@@ -13,6 +14,7 @@ import mindustry.world.blocks.defense.turrets.*;
 import org.junit.jupiter.api.*;
 
 import java.io.*;
+import java.net.*;
 import java.util.zip.*;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -304,6 +306,8 @@ public class BalancePatchTests{
             name: Silicon Edit
             category: crafting
             """.getBytes());
+            zip.putNextEntry(new ZipEntry("icon.png"));
+            zip.write(new byte[100]);
             zip.putNextEntry(new ZipEntry("broken.json"));
             zip.write("broken {".getBytes());
         }
@@ -320,6 +324,91 @@ public class BalancePatchTests{
 
         assertNoWarnings();
         assertEquals(1000f, UnitTypes.flare.health);
+    }
+
+    @Test
+    void hugeDownload() throws Exception{
+        long[] sent = {0};
+        var urls = Vars.balancePatchURLs.clone();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            exchange.sendResponseHeaders(200, 0);
+            try(var out = exchange.getResponseBody()){
+                byte[] buffer = new byte[1024 * 1024];
+                buffer[0] = 'P';
+                buffer[1] = 'K';
+                //256 MB
+                for(int i = 0; i < 256; i++){
+                    out.write(buffer);
+                    sent[0] += buffer.length;
+                }
+            }
+        });
+        server.start();
+
+        try{
+            Vars.balanceCacheFile.delete();
+            for(int i = 0; i < urls.length; i++){
+                Vars.balancePatchURLs[i] = "http://127.0.0.1:" + server.getAddress().getPort() + "/patches.zip";
+            }
+
+            var error = assertThrows(IOException.class, BalancePatchLoader::download);
+            assertEquals("Balance patches can't be larger than 100 MB.", error.getMessage());
+            assertTrue(sent[0] < 250L * 1024 * 1024, "Downloaded " + sent[0] + " bytes.");
+            assertFalse(Vars.balanceCacheFile.exists());
+        }finally{
+            server.stop(0);
+            System.arraycopy(urls, 0, Vars.balancePatchURLs, 0, urls.length);
+        }
+    }
+
+    @Test
+    void hugeFileInZip() throws Exception{
+        try(var zip = new ZipOutputStream(Vars.balanceCacheFile.write())){
+            zip.putNextEntry(new ZipEntry("huge.json"));
+            byte[] buffer = new byte[1024 * 1024];
+            for(int i = 0; i < 101; i++) zip.write(buffer);
+        }
+        assertTrue(Vars.balanceCacheFile.length() < 1024 * 1024);
+
+        Vars.balance.load();
+        Vars.balanceCacheFile.delete();
+
+        assertEquals(0, Vars.balance.all().size);
+    }
+
+    @Test
+    void serverFiles(){
+        var flare = new BalancePatch("flare.json", "category: \"units\"\nunit.flare.health: 1000");
+        var dagger = new BalancePatch("dagger.json", "unit.dagger.health: 1000");
+        var modPatch = new BalancePatch("bingus/mace.json", "unit.mace.health: 1000");
+        Vars.balance.set(Seq.with(flare, dagger));
+        Vars.balance.add(modPatch);
+        Vars.balance.toggle(modPatch);
+
+        Fi folder = Vars.dataDirectory.child("balancetest");
+        try{
+            //different formatting, and no category
+            folder.child("a.json").writeString("//comment\r\nunit.flare.health:   1000\r\n");
+            folder.child("outdated.json").writeString("unit.dagger.health: 500");
+            folder.child("broken.json").writeString("broken {");
+            Vars.balance.enableFiles(folder.seq());
+
+            assertTrue(Vars.balance.isEnabled(flare));
+            assertFalse(Vars.balance.isEnabled(dagger));
+
+            float health = UnitTypes.dagger.health;
+            loadMap();
+            assertNoWarnings();
+            assertEquals(1000f, UnitTypes.flare.health);
+            assertEquals(health, UnitTypes.dagger.health);
+
+            //removed files get disabled, patches of mods stay enabled
+            Vars.balance.enableFiles(new Seq<>());
+            assertEquals(Seq.with(modPatch), Vars.balance.active());
+        }finally{
+            folder.deleteDirectory();
+        }
     }
 
     @Test
