@@ -474,8 +474,8 @@ public class LogicTests{
         Backup diff = LogicHistory.backups.first();
         assertEquals(101, diff.buildId);
         assertEquals(1, diff.startLine);
-        assertEquals("set b 2", diff.removed);
-        assertEquals("set b 99", diff.added);
+        assertEquals("set b 2\n", diff.removed);
+        assertEquals("set b 99\n", diff.added);
 
         assertTrue(LogicHistory.canUndo(101));
         assertFalse(LogicHistory.canRedo(101));
