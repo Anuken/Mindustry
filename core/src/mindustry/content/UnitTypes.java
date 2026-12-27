@@ -3671,6 +3671,7 @@ public class UnitTypes{
                 width = 8f;
                 whenShooting = false;
                 chanceDeflect = 1f;
+                reflectBuildingDamage = 0.75f;
                 reflectMissileTime = 0f;
                 missileUnitMultiplier = 0.8f;
             }});

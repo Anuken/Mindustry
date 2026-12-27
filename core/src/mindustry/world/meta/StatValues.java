@@ -804,9 +804,17 @@ public class StatValues{
                         sep(bt, Core.bundle.format("bullet.maxdamagefraction", (int)(type.maxDamageFraction * 100)));
                     }
 
-                    sep(bt, Strings.joinEntries(() -> type.buildingDamageMultiplier != 1, () -> type.airDamageMultiplier != 1f,
-                    Core.bundle.format("bullet.buildingdamage", Strings.signedMultStat(type.buildingDamageMultiplier)),
-                    Core.bundle.format("bullet.airdamagemultiplier", Strings.signedMultStat(type.airDamageMultiplier))));
+                    if(type.buildingDamageMultiplier != 1f){
+                        sep(bt, Core.bundle.format("bullet.buildingdamage", Strings.signedMultStat(type.buildingDamageMultiplier)));
+                    }
+
+                    if(type.airDamageMultiplier != 1f){
+                        sep(bt, Core.bundle.format("bullet.airdamagemultiplier", Strings.signedMultStat(type.airDamageMultiplier)));
+                    }
+
+                    if(type.missileDamageMultiplier != 1f){
+                        sep(bt, Core.bundle.format("bullet.missiledamagemultiplier", Strings.signedMultStat(type.missileDamageMultiplier)));
+                    }
 
                     sep(bt, Strings.joinEntries(() -> type.rangeChange != 0 && !compact, () -> type.rotateSpeedMultiplier != 1f && !compact,
                     Core.bundle.format("bullet.range", Strings.ammoStat(type.rangeChange / tilesize)),

@@ -9,6 +9,7 @@ import arc.math.*;
 import arc.math.geom.*;
 import arc.struct.*;
 import arc.util.*;
+import mindustry.*;
 import mindustry.audio.*;
 import mindustry.content.*;
 import mindustry.core.*;
@@ -180,7 +181,7 @@ public class Turret extends ReloadTurret{
         float shotsPerSecond = 60f / (reload + (!reloadWhileCharging ? shoot.firstShotDelay : 0f));
         stats.add(Stat.reload, !notBulletPatternShots() && shoot.shots != 1 ?
             //shots X trigger pulls/second
-        StatValues.string("@[lightgray]×[] @ @", shoot.shots, StatValues.fixValue(shotsPerSecond), StatUnit.perSecond.localized()) :
+            StatValues.string("@[lightgray]×[] @ @", shoot.shots, StatValues.fixValue(shotsPerSecond), StatUnit.perSecond.localized()) :
             //shots per pull is 1, so just display shots/sec
             StatValues.number(shotsPerSecond, StatUnit.perSecond));
         stats.add(Stat.targetsAir, targetAir);
@@ -640,7 +641,7 @@ public class Turret extends ReloadTurret{
             }else{
                 boolean buildings = targetGround && targetBlocks && (ammo == null || ammo.targetBlocks), missiles = ammo == null || ammo.targetMissiles;
                 return Units.bestTarget(team, x, y, range,
-                    e -> !e.dead() && unitFilter.get(e) && (e.isGrounded() || targetAir) && (!e.isGrounded() || targetGround) && (missiles || !(e instanceof TimedKillc)),
+                    e -> !e.dead() && unitFilter.get(e) && (e.isGrounded() || targetAir) && (!e.isGrounded() || targetGround || (ammo != null && ammo.collidesGround)) && (missiles || !(e instanceof TimedKillc)),
                     b -> buildings && buildingFilter.get(b), sort);
             }
         }
@@ -753,7 +754,7 @@ public class Turret extends ReloadTurret{
                 int barrel = barrelCounter;
 
                 if(delay > 0f){
-                    state.run(delay, () -> {
+                    Vars.state.run(delay, () -> {
                         //hack: make sure the barrel is the same as what it was when the bullet was queued to fire
                         int prev = barrelCounter;
                         barrelCounter = barrel;

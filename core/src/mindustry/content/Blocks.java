@@ -2045,7 +2045,7 @@ public class Blocks{
             requirements(Category.effect, with(Items.silicon, 150, Items.oxide, 40, Items.thorium, 60));
             outlineColor = Pal.darkOutline;
 
-            range = 32f * 8f;
+            range = 30f * 8f;
             size = 3;
             buildSpeed = 1f;
 
@@ -4510,7 +4510,7 @@ public class Blocks{
                 height = 22f;
                 shootEffect = sfe;
                 smokeEffect = Fx.shootBigSmoke;
-                ammoUsed = 1f;
+                ammoUsed = 1.5f;
                 pierceCap = 3;
                 pierceBuilding = false;
                 hitColor = backColor = trailColor = Pal.siliconAmmoBack;
@@ -4548,7 +4548,7 @@ public class Blocks{
                 pierce = true;
                 pierceBuilding = true;
                 maxRicochetAngle = 30f;
-                ricochetSpeed = 2.5f;
+                ricochetSpeed = 2.8f;
                 hitColor = backColor = trailColor = Pal.tungstenShot;
                 frontColor = Color.white;
                 trailWidth = 2.2f;
@@ -5086,9 +5086,9 @@ public class Blocks{
                 smokeEffect = Fx.shootSmokeDisperse;
                 frontColor = Color.valueOf("dae1ee");
                 backColor = trailColor = hitColor = Pal.siliconAmmoBack;
-                ammoUsed = 0.25f;
+                ammoUsed = 0.75f;
 
-                rangeChange = 14f*8f;
+                rangeChange = 12f*8f;
                 lifetime = 34f;
                 rotationOffset = 90f;
                 trailLength = 7;

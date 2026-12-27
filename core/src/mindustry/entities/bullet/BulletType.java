@@ -104,6 +104,8 @@ public class BulletType extends Content implements Cloneable{
     public float buildingDamageMultiplier = 1f;
     /** Multiplier of how much base damage is done to air units. */
     public float airDamageMultiplier = 1f;
+    /** Multiplier of how much base damage is done to missile units. */
+    public float missileDamageMultiplier = 1f;
     /** Multiplier of how much base damage is done to force shields. */
     public float shieldDamageMultiplier = 1f;
     /** Recoil from shooter entities. */
@@ -327,9 +329,9 @@ public class BulletType extends Content implements Cloneable{
     /** Use a negative value to disable homing delay. */
     public float homingDelay = -1f;
     public boolean homingTiles = true, homingAir = true, homingGround = true;
-    /** Radius of the arc trajectory this bullet will follow upon finding a new target. */
+    /** Radius of the arc trajectory upon finding a new target. */
     public float homingArcRadius = -1f;
-    /** Angle of the arc trajectory this bullet will follow upon finding a new target. */
+    /** Angle of the arc trajectory finding a new target. */
     public float homingArcAngleMin = 180f, homingArcAngleMax = 180f;
     /** Multiplier on lifetime added when homing in an arc. */
     public float homingArcLife = 1f;
@@ -579,7 +581,10 @@ public class BulletType extends Content implements Cloneable{
 
     public float damageMultiplier(Bullet b){
         if(b.owner instanceof Unit u){
-            return u.damageMultiplier() * state.rules.unitDamage(b.team) * (u.isFlying() ? airDamageMultiplier : 1f);
+            float value = u.damageMultiplier() * state.rules.unitDamage(b.team);
+            if(u.isFlying()) value *= airDamageMultiplier;
+            if(u.isMissile()) value *= missileDamageMultiplier;
+            return value;
         }
         if(b.owner instanceof Building) return state.rules.blockDamage(b.team);
 
