@@ -153,14 +153,13 @@ public abstract class BaseShieldAbility extends Ability implements UnitShieldPro
     public void checkBullets(Bullet b){
         if(b.team != paramUnit.team && b.type.absorbable && getShield(paramUnit) > 0 && isBulletInside(b)){
             boolean reflected = false;
-            if(b.vel.len() >= 0.1f && b.type.reflectable && chanceDeflect > 0f){
+            if(b.vel.len2() >= 0.01f && b.type.reflectable && chanceDeflect > 0f){
                 reflected = true;
-                reflect(b, b.vel, b.type.clipSize() * 4f + b.type.speed * 2f, len -> {
-                    b.owner = paramUnit;
-                    b.team = paramUnit.team;
-                    b.time = b.lifetime * (1 - reflectBulletTime);
-                    if(reflectBuildingDamage > 0f) b.buildingDamageMultiplier = Math.max(b.buildingDamageMultiplier, reflectBuildingDamage);
-                });
+                reflect(b, b.vel, b.type.clipSize() * 4f + b.type.speed * 2f);
+                b.owner = paramUnit;
+                b.team = paramUnit.team;
+                b.time = b.lifetime * (1 - reflectBulletTime);
+                if(reflectBuildingDamage > 0f) b.buildingDamageMultiplier = Math.max(b.buildingDamageMultiplier, reflectBuildingDamage);
             }else{
                 b.absorb();
             }
@@ -176,15 +175,14 @@ public abstract class BaseShieldAbility extends Ability implements UnitShieldPro
             if(unit.isMissile() && missileUnitMultiplier >= 0f){
                 if(reflectMissiles){
                     reflected = true;
-                    reflect(unit, unit.vel(), unit.type.clipSize, len -> {
-                        unit.team(paramUnit.team);
-                        unit.rotation(unit.vel().angle());
-                        reflectUnitEffect.at(unit.x + Angles.trnsx(unit.rotation, -8f), unit.y,
-                        unit.rotation, shieldColor(), unit.type.clipSize); //units are heavy I guess
+                    reflect(unit, unit.vel(), unit.type.clipSize);
+                    unit.team(paramUnit.team);
+                    unit.rotation(unit.vel().angle());
+                    reflectUnitEffect.at(unit.x + Angles.trnsx(unit.rotation, -8f), unit.y,
+                    unit.rotation, shieldColor(), unit.type.clipSize); //units are heavy I guess
 
-                        if(unit.controller() instanceof MissileAI ai) ai.shooter = paramUnit;
-                        if(unit instanceof TimedKillUnit ut) ut.time = unit.type.lifetime * (1 - reflectMissileTime);
-                    });
+                    if(unit.controller() instanceof MissileAI ai) ai.shooter = paramUnit;
+                    if(unit instanceof TimedKillUnit ut) ut.time = unit.type.lifetime * (1 - reflectMissileTime);
                 }else{
                     Call.unitSafeDeath(unit);
                     pushEffect.at(unit.x, unit.y, shieldColor());
@@ -251,7 +249,7 @@ public abstract class BaseShieldAbility extends Ability implements UnitShieldPro
         return absorbed;
     }
 
-    public void reflect(Posc pos, Vec2 vel, float size, Cons<Float> reflect){
+    public void reflect(Posc pos, Vec2 vel, float size){
         if(!Mathf.chance(chanceDeflect)) return;
 
         float ux = paramPos.x, uy = paramPos.y;
@@ -283,7 +281,6 @@ public abstract class BaseShieldAbility extends Ability implements UnitShieldPro
         float tangX = rx - normalX, tangY = ry - normalY;
 
         vel.set(normalX + tangX * reflectVel, normalY + tangY * reflectVel);
-        reflect.get(vel.len());
     }
 
     @Override
