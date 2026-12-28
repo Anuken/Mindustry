@@ -1,5 +1,6 @@
 package mindustry.mod.balance;
 
+import arc.*;
 import arc.util.*;
 import arc.util.serialization.*;
 import arc.util.serialization.Jval.*;
@@ -18,7 +19,7 @@ public class BalancePatch{
 
     public final String id, data;
     public String name, category;
-    public @Nullable String description, author;
+    public @Nullable String description, author, info;
     /** Sorts patches by their group: balance, map, server. balance patches are always first, server patches are always last */
     public float priority;
 
@@ -29,15 +30,17 @@ public class BalancePatch{
         Jval json = Jval.read(data);
         name = json.getString("name", Strings.getFileNameWithoutExtension(id));
         category = json.getString("category", "");
+        info = json.getString("info", null);
         description = json.getString("description", null);
         author = json.getString("author", null);
         priority = json.getFloat("priority", 0f);
     }
 
-    /** @return the contents of a patch without formatting. The category is ignored, as it gets added when patches are zipped. */
+    /** @return the contents of a patch without formatting. */
     static String getContents(String data){
         Jval json = Jval.read(data);
         json.remove("category");
+        json.remove("info");
         return json.toString(Jformat.plain);
     }
 

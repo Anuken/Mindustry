@@ -173,6 +173,7 @@ public class BalanceDialog extends BaseDialog{
                 });
             }).growX().minHeight(70f).pad(3f);
 
+            list.button(Icon.info, Styles.graySquarei, iconMed, () -> showInfo(p)).width(60f).fillY().pad(3f).disabled(p.info == null);
             list.button(Icon.eye, Styles.graySquarei, iconMed, () -> showPatch(p)).width(60f).fillY().pad(3f).row();
         }
 
@@ -189,6 +190,15 @@ public class BalanceDialog extends BaseDialog{
                 in.add(patch.data.replace("\t", "  "), Styles.monoLabel).grow().wrap().left().labelAlign(Align.left);
             }).margin(6f).growX().pad(5f);
         }).scrollX(false).grow();
+        dialog.addCloseButton();
+        dialog.show();
+    }
+
+    private void showInfo(BalancePatch patch){
+        BaseDialog dialog = new BaseDialog(patch.name);
+        float width = Math.min(600f, Core.graphics.getWidth() / Scl.scl() - 60f);
+        dialog.cont.pane(p -> p.add(patch.info).width(width).wrap().labelAlign(Align.left)
+            .pad(10f)).scrollX(false).grow();
         dialog.addCloseButton();
         dialog.show();
     }

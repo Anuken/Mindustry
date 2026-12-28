@@ -298,10 +298,12 @@ public class Styles{
         graySquarei = new ImageButtonStyle(){{
             imageUpColor = Color.white;
             imageDownColor = Color.lightGray;
+            imageDisabledColor = Color.darkGray;
 
             over = flatOver;
             down = flatOver;
             up = grayPanel;
+            disabled = grayPanel;
         }};
         flati = new ImageButtonStyle(){{
             down = flatOver;

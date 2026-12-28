@@ -14,7 +14,7 @@ public class PatchAsset extends DataAsset{
     private static final JsonValue emptyValue = new JsonValue("error");
 
     /** Patch metadata, used for display, sorting and credits. */
-    public static final String[] metadataFields = {"name", "description", "author", "category", "priority"};
+    public static final String[] metadataFields = {"name", "description", "author", "category", "priority", "info"};
 
     /** Raw string value, containing original formatting. */
     public String patch = "";
