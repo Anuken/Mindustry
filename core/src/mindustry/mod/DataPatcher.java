@@ -221,10 +221,7 @@ public class DataPatcher{
             if(reloadContentWorld) fixContentArrays();
         }
 
-        var patchIt = patches.iterator();
-        while(patchIt.hasNext()){
-            PatchAsset set = patchIt.next();
-
+        for(PatchAsset set : patches){
             set.warnings.clear();
             set.error = false;
 
@@ -232,26 +229,19 @@ public class DataPatcher{
                 Object someValue = parser.getJson().fromJson(null, Jval.read(set.patch).toString(Jformat.plain));
                 if(!(someValue instanceof JsonValue value)) throw new SerializationException("Patch must be a JSON object.");
 
-                if(Vars.state.rules.planet != null && value.has("requiredPlanets")){
-                    JsonValue req = value.get("requiredPlanets");
-                    value.remove("requiredPlanets");
-
-                    //this should be ignored unless this instance is a dedicated server
-                    if(Vars.headless){
-                        String[] planets = req.isArray() ? req.asStringArray() : new String[]{req.asString()};
-                        if(!Structs.contains(planets, Vars.state.rules.planet.name)){
-                            patchIt.remove();
-                            continue;
-                        }
-                    }
-                }
-
+                JsonValue requiredPlanets = value.remove("requiredPlanets");
+                set.skipped = requiredPlanets != null && !matchesPlanet(requiredPlanets);
                 set.json = value;
+
+                set.name = value.getString("name", "");
+                //ignore patchset metadata
+                for(String field : PatchAsset.metadataFields) value.remove(field);
+
+                if(set.skipped) continue;
+
                 currentlyApplyingPatch = set;
                 visitStack.clear();
 
-                set.name = value.getString("name", "");
-                value.remove("name"); //patchsets can have a name, ignore it if present
                 for(var child : value){
                     assign(root, child.name, child, null, null, null);
                 }
@@ -269,6 +259,14 @@ public class DataPatcher{
         }
 
         afterCallbacks.each(Runnable::run);
+    }
+
+    private boolean matchesPlanet(JsonValue required){
+        Planet planet = Vars.state.rules.planet;
+        //patches from mods are loaded before there is a planet, and clients only receive patches that match
+        if(this != Vars.state.data.patcher || Vars.net.client() || planet == null || planet == Planets.sun) return true;
+
+        return Structs.contains(required.isArray() ? required.asStringArray() : new String[]{required.asString()}, planet.name);
     }
 
     public void unapply(){

@@ -33,6 +33,11 @@ public interface WorldContext{
         return null;
     }
 
+    /** @return the planet to load data patches for, or null to use the planet in the rules. */
+    default @Nullable Planet getPlanet(){
+        return getSector() == null ? null : getSector().planet;
+    }
+
     /** @return whether the SaveLoadEvent fired after the end should be counted as a new map load. */
     default boolean isMap(){
         return false;

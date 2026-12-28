@@ -45,7 +45,7 @@ public class NetworkIO{
             var writer = SaveIO.getSaveWriter();
 
             //data patches must be first, as rules can involve patched content
-            writer.writeDataPatches(stream, false);
+            writer.writeDataPatches(stream, false, state.data.getNetworkAssets());
 
             stream.writeUTF(JsonIO.write(state.rules));
             stream.writeUTF(JsonIO.write(state.mapLocales));

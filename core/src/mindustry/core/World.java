@@ -343,7 +343,7 @@ public class World{
     }
 
     public void loadMap(Map map){
-        loadMap(map, new Rules());
+        loadMap(map, map.rules());
     }
 
     public void loadMap(Map map, Rules checkRules){
@@ -354,7 +354,7 @@ public class World{
         }
 
         try{
-            SaveIO.load(map.file, new FilterContext(map));
+            SaveIO.load(map.file, new FilterContext(map, checkRules.planet));
         }catch(Throwable e){
             Log.err(e);
             if(!headless){
@@ -661,9 +661,20 @@ public class World{
     /** World context that applies filters after generation end. */
     public class FilterContext extends Context{
         final Map map;
+        final @Nullable Planet planet;
 
         public FilterContext(Map map){
+            this(map, null);
+        }
+
+        public FilterContext(Map map, @Nullable Planet planet){
             this.map = map;
+            this.planet = planet;
+        }
+
+        @Override
+        public Planet getPlanet(){
+            return planet == null ? super.getPlanet() : planet;
         }
 
         @Override

@@ -26,6 +26,7 @@ import mindustry.gen.*;
 import mindustry.graphics.*;
 import mindustry.logic.*;
 import mindustry.mod.*;
+import mindustry.mod.balance.*;
 import mindustry.ui.*;
 import mindustry.ui.dialogs.*;
 import mindustry.ui.fragments.*;
@@ -79,6 +80,7 @@ public class UI implements ApplicationListener, Loadable{
     public FullTextDialog fullText;
     public CampaignCompleteDialog campaignComplete;
     public CampaignRulesDialog campaignRules;
+    public BalanceDialog balancing;
 
     public Cursor drillCursor, unloadCursor, targetCursor, repairCursor;
 
@@ -226,6 +228,7 @@ public class UI implements ApplicationListener, Loadable{
         fullText = new FullTextDialog();
         campaignComplete = new CampaignCompleteDialog();
         campaignRules = new CampaignRulesDialog();
+        balancing = new BalanceDialog();
 
         Group group = Core.scene.root;
 

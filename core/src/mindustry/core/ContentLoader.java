@@ -45,7 +45,6 @@ public class ContentLoader{
         result.initialization.addAll(initialization);
         result.lastAdded = lastAdded;
         result.currentMod = currentMod;
-        result.temporaryMapper = temporaryMapper;
         result.nameMap.putAll(nameMap);
         for(int i = 0; i < contentMap.length; i++){
             result.contentMap[i].addAll(contentMap[i]);

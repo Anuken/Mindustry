@@ -536,7 +536,8 @@ public class Mods implements Loadable{
 
             if(meta == null || meta.name == null) continue;
             metas.add(meta);
-            mapping.put(meta.internalName, file);
+            Fi skipped = mapping.put(meta.internalName, file);
+            if(skipped != null) Log.err("Failed to load mod '@' (@), a mod already exists with the same name.", meta.name, skipped.name());
         }
 
         var resolved = resolveDependencies(metas);
@@ -941,12 +942,13 @@ public class Mods implements Loadable{
         for(LoadedMod mod : orderedMods()){
             if(mod.root.child("patches").exists()){
                 try{
-                    Seq<Fi> patches = mod.root.child("patches").findAll(f -> f.extEquals("json") || f.extEquals("hjson"));
+                    //balance patches are only applied when enabled
+                    Seq<Fi> patches = mod.root.child("patches").findAll(f -> (f.extEquals("json") || f.extEquals("hjson")) && !f.path().contains("patches/balance/"));
                     if(patches.size > 0){
                         //create a new patcher per mod so the fields don't get reset
                         DataPatcher patcher = new DataPatcher();
                         patches.sort();
-                        patcher.apply(patches.map(f -> new PatchAsset(f.readString())), new Seq<>());
+                        patcher.apply(patches.map(f -> new PatchAsset(f.readString())).sort(PatchAsset::getPriority), new Seq<>());
                     }
                 }catch(Exception e){
                     Log.err("Failed to apply patches from mod " + mod.meta.name, e);

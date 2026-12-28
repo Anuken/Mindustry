@@ -12,6 +12,9 @@ import static mindustry.Vars.*;
 
 /** Abstract class for a kind of asset used in a data asset modification. */
 public abstract class DataAsset implements Comparable<DataAsset>{
+    /** Path prefix of assets loaded by the server. This helps avoid conflicts with assets of the map. */
+    public static final String serverPrefix = "server-assets/";
+
     /** set by the server to force content files to point to a specific folder */
     private @Nullable Fi overrideCacheFile;
 

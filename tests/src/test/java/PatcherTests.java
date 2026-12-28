@@ -1,10 +1,15 @@
+import arc.*;
+import arc.func.*;
 import arc.struct.*;
 import mindustry.*;
 import mindustry.ai.*;
 import mindustry.content.*;
 import mindustry.entities.abilities.*;
 import mindustry.entities.bullet.*;
+import mindustry.game.EventType.*;
 import mindustry.gen.*;
+import mindustry.io.*;
+import mindustry.mod.*;
 import mindustry.mod.data.*;
 import mindustry.type.*;
 import mindustry.world.blocks.defense.turrets.*;
@@ -705,5 +710,152 @@ public class PatcherTests{
         """);
 
         assertNoWarnings();
+    }
+
+    @Test
+    void priority(){
+        apply("""
+        name: Last
+        priority: 1
+        unit.flare.health: 1000
+        """,
+        """
+        name: Broken
+        priority: {
+        """,
+        """
+        name: First
+        priority: -1
+        unit.flare.health: 200
+        unit.dagger.health: 200
+        """,
+        """
+        unit.flare.health: 500
+        unit.dagger.health: 500
+        """,
+        "unit.dagger.health: 1000");
+
+        assertNoWarnings();
+        assertEquals(1000f, UnitTypes.flare.health);
+        assertEquals(1000f, UnitTypes.dagger.health, "Patches with the same priority must keep their order.");
+        assertEquals("Last", getPatches().first().name, "The order in the map must not change.");
+    }
+
+    @Test
+    void serverPriority(){
+        var patches = Seq.with("""
+        priority: 1
+        unit.flare.health: 1000
+        """,
+        """
+        unit.flare.health: 500
+        unit.dagger.health: 1000
+        """,
+        """
+        priority: 10
+        unit.flare.health: 200
+        unit.dagger.health: 200
+        """).map(PatchAsset::new);
+        patches.get(0).setPath(DataAsset.serverPrefix + "a.json");
+        patches.get(1).setPath(DataAsset.serverPrefix + "b.json");
+
+        Vars.state.data.load(patches.as());
+        assertNoWarnings();
+        assertEquals(1000f, UnitTypes.flare.health);
+        assertEquals(1000f, UnitTypes.dagger.health, "Server patches must always override map patches.");
+    }
+
+    @Test
+    void requiredPlanets(){
+        float health = UnitTypes.flare.health;
+        String patch = """
+        name: Erekir Flare
+        requiredPlanets: [erekir, gier]
+        unit.flare.health: 1000
+        """;
+
+        Vars.state.rules.planet = Planets.serpulo;
+        apply(patch);
+        assertNoWarnings();
+        assertEquals(health, UnitTypes.flare.health);
+        assertEquals("Erekir Flare", getPatches().first().name);
+        assertTrue(Vars.state.data.getNetworkAssets().isEmpty(), "Clients don't know the planet yet, so they must not receive it.");
+
+        //sun is used for "any"
+        for(var planet : new Planet[]{Planets.erekir, Planets.sun}){
+            Vars.state.rules.planet = planet;
+            apply(patch);
+            assertNoWarnings();
+            assertEquals(1000f, UnitTypes.flare.health);
+            assertEquals(1, Vars.state.data.getNetworkAssets().size);
+        }
+
+        Vars.logic.reset();
+        assertEquals(health, UnitTypes.flare.health);
+
+        //patches of mods are loaded at startup, without a planet
+        var patcher = new DataPatcher();
+        patcher.apply(Seq.with(new PatchAsset(patch)), new Seq<>());
+        assertEquals(1000f, UnitTypes.flare.health);
+        patcher.unapply();
+    }
+
+    @Test
+    void requiredPlanetsMap() throws Exception{
+        float health = UnitTypes.flare.health;
+        var file = Vars.saveDirectory.child("planets.msav");
+
+        Vars.world.loadMap(Vars.maps.loadInternalMap("serpulo/groundZero"));
+        apply("""
+        requiredPlanets: erekir
+        unit.flare.health: 1000
+        """);
+        SaveIO.save(file);
+        Vars.logic.reset();
+
+        SaveIO.load(file);
+        assertEquals(1, getPatches().size, "Patches for other planets must stay in the map.");
+        assertEquals(health, UnitTypes.flare.health);
+
+        Vars.state.rules.planet = Planets.erekir;
+        SaveIO.save(file);
+        Vars.logic.reset();
+
+        SaveIO.load(file);
+        assertEquals(1000f, UnitTypes.flare.health);
+        Vars.logic.reset();
+
+        //the planet can be changed in custom games
+        var map = MapIO.createMap(file, true);
+        var rules = map.rules();
+        rules.planet = Planets.serpulo;
+        Vars.world.loadMap(map, rules);
+        assertEquals(health, UnitTypes.flare.health);
+        Vars.logic.reset();
+
+        Vars.world.loadMap(map);
+        assertEquals(1000f, UnitTypes.flare.health);
+    }
+
+    //patches should not keep the block IDs of old maps
+    @ParameterizedTest
+    @ValueSource(strings = {"default/fork", "serpulo/frozenForest"})
+    void oldMaps(String map){
+        Cons<DataPatchLoadEvent> listener = event -> event.assets.add(new PatchAsset("unit.flare.health: 1000"));
+        Events.on(DataPatchLoadEvent.class, listener);
+
+        try{
+            Vars.world.loadMap(Vars.maps.loadInternalMap(map));
+        }finally{
+            Events.remove(DataPatchLoadEvent.class, listener);
+        }
+
+        assertNoWarnings();
+        assertEquals(1000f, UnitTypes.flare.health);
+
+        Vars.logic.reset();
+        for(var block : Vars.content.blocks()){
+            assertSame(block, Vars.content.block(block.id));
+        }
     }
 }
