@@ -153,7 +153,7 @@ public abstract class BaseShieldAbility extends Ability implements UnitShieldPro
     public void checkBullets(Bullet b){
         if(b.team != paramUnit.team && b.type.absorbable && getShield(paramUnit) > 0 && isBulletInside(b)){
             boolean reflected = false;
-            if(b.vel.len2() >= 0.01f && b.type.reflectable && chanceDeflect > 0f){
+            if(b.vel.len2() >= 0.3f && b.type.reflectable && chanceDeflect > 0f){
                 reflected = true;
                 reflect(b, b.vel, b.type.clipSize() * 4f + b.type.speed * 2f);
                 b.owner = paramUnit;
