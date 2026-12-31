@@ -37,7 +37,7 @@ abstract class UnitComp implements Healthc, Physicsc, Hitboxc, Statusc, Teamc, I
     static final float warpDst = 8f;
 
     @Import boolean dead, disarmed;
-    @Import float x, y, rotation, maxHealth, drag, armor, hitSize, health, shield, dragMultiplier, armorOverride, speedMultiplier;
+    @Import float x, y, rotation, maxHealth, drag, armor, hitSize, health, shield, dragMultiplier, armorOverride, armorMultiplier, speedMultiplier;
     @Import Team team;
     @Import int id;
     @Import @Nullable Tile mineTile;
@@ -290,7 +290,7 @@ abstract class UnitComp implements Healthc, Physicsc, Hitboxc, Statusc, Teamc, I
             case mineY -> mining() ? mineTile.y : -1;
             case buildX -> isBuilding() ? buildPlan().x : -1;
             case buildY -> isBuilding() ? buildPlan().y : -1;
-            case armor -> armorOverride >= 0f ? armorOverride : armor;
+            case armor -> (armorOverride >= 0f ? armorOverride : armor) * armorMultiplier;
             case flag -> flag;
             case speed -> type.speed * 60f / tilesize * speedMultiplier;
             case controlled -> !isValid() ? 0 :
@@ -486,7 +486,7 @@ abstract class UnitComp implements Healthc, Physicsc, Hitboxc, Statusc, Teamc, I
     }
 
     public void lookAt(float angle){
-        rotation = Angles.moveToward(rotation, angle, type.rotateSpeed * Time.delta * speedMultiplier());
+        rotation = Angles.moveToward(rotation, angle, type.rotateSpeed * Time.delta * speedMultiplier() * rotateSpeedMultiplier());
     }
 
     public void lookAt(Position pos){
@@ -532,7 +532,7 @@ abstract class UnitComp implements Healthc, Physicsc, Hitboxc, Statusc, Teamc, I
     }
 
     public int cap(){
-        return Units.getCap(team);
+        return Units.getCap(team, type.unitCapMultiplier);
     }
 
     public void setType(UnitType type){
@@ -633,6 +633,7 @@ abstract class UnitComp implements Healthc, Physicsc, Hitboxc, Statusc, Teamc, I
         if(health < maxHealth && amount > 0){
             wasHealed = true;
         }
+        recentlyHealed();
     }
 
     public void updateDrowning(){
@@ -906,6 +907,8 @@ abstract class UnitComp implements Healthc, Physicsc, Hitboxc, Statusc, Teamc, I
         }
 
         for(WeaponMount mount : mounts){
+            if(!mount.enabled()) continue;
+
             if(mount.weapon.shootOnDeath && !(mount.weapon.bullet.killShooter && mount.totalShots > 0)){
                 if(mount.weapon.shootOnDeathEffect != null && !hasTarget){
                     mount.allowShootEffects = false;

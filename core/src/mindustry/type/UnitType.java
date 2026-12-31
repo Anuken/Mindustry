@@ -37,9 +37,11 @@ import mindustry.world.meta.*;
 
 import static arc.graphics.g2d.Draw.*;
 import static mindustry.Vars.*;
+import static mindustry.Vars.getPlanet;
 
 public class UnitType extends UnlockableContent implements LogicSenseable{
     public static final float shadowTX = -12, shadowTY = -13;
+    public static final int sideTop = 0, sideRight = 1, sideBottom = 2, sideLeft = 3;
     private static final Vec2 legOffset = new Vec2();
     private static final Seq<UnitStance> tmpStances = new Seq<>();
 
@@ -78,14 +80,14 @@ public class UnitType extends UnlockableContent implements LogicSenseable{
     descentSpeed = 0.08f,
     /** how fast this unit falls upon death */
     fallSpeed = 0.018f,
-    /** how many ticks it takes this missile to accelerate to full speed */
-    missileAccelTime = 0f,
     /** raw health amount */
     health = 200f,
     /** incoming damage is reduced by this amount */
-    armor = 0f,
+    armor = 0f;
+    /** additional armor per side; top, right, bottom, left. */
+    public float[] sideArmor = {0f, 0f, 0f, 0f};
     /** minimum range of any weapon; used for approaching targets. can be overridden by setting a value > 0. */
-    range = -1,
+    public float range = -1,
     /** maximum range of any weapon */
     maxRange = -1f,
     /** range at which this unit can mine ores */
@@ -100,6 +102,8 @@ public class UnitType extends UnlockableContent implements LogicSenseable{
     wreckHealthMultiplier = 0.25f,
     /** a VERY ROUGH estimate of unit DPS; initialized in init() */
     dpsEstimate = -1,
+    /** a VERY ROUGH estimate of total unit damage; initialized in init() */
+    damageEstimate = -1,
     /** graphics clipping size; <0 to calculate automatically */
     clipSize = -1,
     /** multiplier for how slowly this unit drowns - higher numbers, slower drowning. */
@@ -110,6 +114,8 @@ public class UnitType extends UnlockableContent implements LogicSenseable{
     researchCostMultiplier = 50,
     /** multiplier for knockback this unit receives */
     knockbackMultiplier = 1f,
+    /** multiplier for this unit's unit cap */
+    unitCapMultiplier = 1f,
 
     /** for ground units, the layer upon which this unit is drawn */
     groundLayer = Layer.groundUnit,
@@ -385,6 +391,8 @@ public class UnitType extends UnlockableContent implements LogicSenseable{
     public boolean mineWalls = false, mineFloor = true;
     /** if true, harder materials will take longer to mine */
     public boolean mineHardnessScaling = true;
+    /** Whether to only display drillable stat entries for the active planet. */
+    public boolean showPlanetDrillable = false;
     /** continuous sound emitted when mining. */
     public Sound mineSound = Sounds.loopMineBeam;
     /** volume of mining sound. */
@@ -505,8 +513,12 @@ public class UnitType extends UnlockableContent implements LogicSenseable{
 
     /** lifetime of this missile. */
     public float lifetime = 60f * 5f;
+    /** range of this missile. Overrides lifetime. */
+    public float missileRange = -1f;
     /** ticks that must pass before this missile starts homing. */
     public float homingDelay = 10f;
+    /** how many ticks it takes this missile to accelerate to full speed */
+    public float missileAccelTime = 0f;
 
     //REGIONS
 
@@ -810,7 +822,17 @@ public class UnitType extends UnlockableContent implements LogicSenseable{
     @Override
     public void setStats(Stats stats){
         stats.add(Stat.health, health);
-        stats.add(Stat.armor, armor);
+        stats.add(Stat.armor, t -> {
+            String[] sides = {"front", "right", "back", "left"};
+            StringBuilder text = new StringBuilder();
+            for(int i = 0; i < sideArmor.length; i++){
+                if(Mathf.zero(sideArmor[i])) continue;
+                if(text.length() > 0) text.append(", []");
+                text.append(StatValues.fixValue(armor + sideArmor[i])).append(" [lightgray]").append(Core.bundle.format("name.token." + sides[i]));
+            }
+            t.add(Strings.joinEntries(() -> armor > 0, () -> text.length() > 0, () -> StatValues.fixValue(armor),
+                () -> text + " " + Core.bundle.get("name.token.side") + " [white]" + Core.bundle.get("laccess.label.armor"), "[lightgray]  ~  []"));
+        });
         stats.add(Stat.speed, speed * 60f / tilesize, StatUnit.tilesSecond);
         stats.add(Stat.size, StatValues.squared(hitSize / tilesize, StatUnit.blocks));
         stats.add(Stat.itemCapacity, itemCapacity);
@@ -822,7 +844,7 @@ public class UnitType extends UnlockableContent implements LogicSenseable{
 
         if(legSplashDamage > 0 && legSplashRange > 0){
             stats.add(Stat.legSplashDamage, table -> {
-                table.add((Core.bundle.format("bullet.splashdamage", Strings.autoFixed(legSplashDamage, 2),
+                table.add((Core.bundle.format("bullet.splashdamage", StatValues.fixValue(legSplashDamage),
                     Strings.autoFixed(legSplashRange / tilesize, 2))).replace("[stat]", "[white]") + " " + StatUnit.perLeg.localized());
             });
         }
@@ -847,6 +869,7 @@ public class UnitType extends UnlockableContent implements LogicSenseable{
             stats.addPercent(Stat.mineSpeed, mineSpeed);
             stats.add(Stat.mineTier, StatValues.drillables(mineSpeed, 1f, 1, null, b ->
                 b.itemDrop != null &&
+                (!showPlanetDrillable || (!b.shownPlanets.isEmpty() && b.isOnPlanet(getPlanet()))) &&
                 (b instanceof Floor f && (((f.wallOre && mineWalls) || (!f.wallOre && mineFloor))) ||
                 (!(b instanceof Floor) && mineWalls)) &&
                 b.itemDrop.hardness <= mineTier && (!b.playerUnmineable || Core.settings.getBool("doubletapmine"))));
@@ -870,6 +893,10 @@ public class UnitType extends UnlockableContent implements LogicSenseable{
 
         if(immunities.size > 0){
             stats.add(Stat.immunities, StatValues.statusEffects(immunities.toSeq().sort()));
+        }
+
+        if(unitCapMultiplier != 1){
+            stats.add(Stat.unitCapMultiplier, Strings.autoFixed(unitCapMultiplier, 4) + "x");
         }
     }
 
@@ -994,6 +1021,8 @@ public class UnitType extends UnlockableContent implements LogicSenseable{
 
                 range = Math.min(range, weapon.range() - margin);
                 maxRange = Math.max(maxRange, weapon.range() - margin);
+                weapon.minSwitchRange = Mathf.clamp(weapon.minSwitchRange, 0, range);
+                if(weapon.maxSwitchRange < weapon.minSwitchRange) weapon.maxSwitchRange = maxRange;
             }
         }
 
@@ -1004,17 +1033,21 @@ public class UnitType extends UnlockableContent implements LogicSenseable{
                 if(!weapon.useAttackRange) continue;
 
                 maxRange = Math.max(maxRange, weapon.range() - margin);
+                if(weapon.maxSwitchRange < weapon.minSwitchRange) weapon.maxSwitchRange = maxRange;
             }
         }
 
-        if(fogRadius < 0){
-            //TODO depend on range?
-            fogRadius = Math.max(58f * 3f, hitSize * 2f) / 8f;
+        if(missileRange > 0){
+            lifetime = getMissileLife(missileRange);
         }
 
         if(!weapons.contains(w -> w.useAttackRange)){
             if(range < 0 || range == Float.MAX_VALUE) range = mineRange;
             if(maxRange < 0 || maxRange == Float.MAX_VALUE) maxRange = mineRange;
+        }
+
+        if(fogRadius < 0){
+            fogRadius = Math.max(58f * 3f, Math.min(maxRange * 0.75f, 500f)) / 8f;
         }
 
         if(mechStride < 0){
@@ -1144,6 +1177,7 @@ public class UnitType extends UnlockableContent implements LogicSenseable{
         }
 
         estimateDps();
+        estimateDamage();
 
         //only do this after everything else was initialized
         sample = constructor.get();
@@ -1162,6 +1196,27 @@ public class UnitType extends UnlockableContent implements LogicSenseable{
         }
 
         return dpsEstimate;
+    }
+
+    public void estimateDamage(){
+        if(damageEstimate < 0){
+            damageEstimate = weapons.sumf(w -> w.bullet != null ? w.bullet.estimateDPS() : 0f);
+        }
+    }
+
+    public float getMissileLife(float range){
+        float life = range / speed;
+        if(missileAccelTime <= 0) return life;
+        //if MissileAI accel formula ever changes integrate to get these 2 again
+        if(life > missileAccelTime) return life + missileAccelTime * 2f / 3f;
+        return Mathf.pow(3f * life * Mathf.sqr(missileAccelTime), 1f / 3f);
+    }
+
+    public boolean hasSideArmor(){
+        for(float i : sideArmor){
+            if(!Mathf.zero(i)) return true;
+        }
+        return false;
     }
 
     @CallSuper
@@ -1780,13 +1835,9 @@ public class UnitType extends UnlockableContent implements LogicSenseable{
 
                 WeaponMount mount = unit.mounts.length > part.weaponIndex ? unit.mounts[part.weaponIndex] : null;
                 if(mount != null){
-                    DrawPart.params.set(mount.warmup, mount.reload / mount.weapon.reload, mount.smoothReload, mount.heat, mount.recoil, mount.charge, unit.x, unit.y, unit.rotation);
+                    DrawPart.params.set(mount.warmup, mount.reload / mount.weapon.reload, mount.smoothReload, mount.heat, mount.recoil, mount.charge, unit.x, unit.y, unit.rotation).setUnit(unit).setSwitchProgress(mount.switchProgress);
                 }else{
-                    DrawPart.params.set(0f, 0f, 0f, 0f, 0f, 0f, unit.x, unit.y, unit.rotation);
-                }
-
-                if(unit instanceof Scaled s){
-                    DrawPart.params.life = s.fin();
+                    DrawPart.params.set(0f, 0f, 0f, 0f, 0f, 0f, unit.x, unit.y, unit.rotation).setUnit(unit);
                 }
 
                 applyColor(unit);

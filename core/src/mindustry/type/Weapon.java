@@ -43,10 +43,12 @@ public class Weapon implements Cloneable{
     public boolean alternate = true;
     /** whether to rotate toward the target independently of unit */
     public boolean rotate = false;
-    /** Whether to show the sprite of the weapon in the database. */
-    public boolean showStatSprite = true;
+    /** whether this weapon rotates independently of unit rotation */
+    public boolean independentRotation = false;
     /** rotation at which this weapon starts at. */
     public float baseRotation = 0f;
+    /** Whether to show the sprite of the weapon in the database. */
+    public boolean showStatSprite = true;
     /** whether to draw the outline on top. */
     public boolean top = true;
     /** whether to hold the bullet in place while firing; it will still require reload. */
@@ -67,6 +69,16 @@ public class Weapon implements Cloneable{
     public boolean predictTarget = true;
     /** if true, this weapon is used for attack range calculations */
     public boolean useAttackRange = true;
+    /** switch group index this weapon can switch to. Needs at least 2 weapons with the same index */
+    public int switchIndex = -1;
+    /** target distance for this weapon to be active. <=0 to disable */
+    public float minSwitchRange = -1f, maxSwitchRange = -1f;
+    /** ticks needed when switching weapons */
+    public float switchDelay = 60f;
+    /** prevent switching until this amount of time has passed since last switch finished */
+    public float switchRetryDelay = 30f;
+    /** whether switchDelay is affected by unit rotation speed multiplier */
+    public boolean scaledSwitchDelay = true;
     /** ticks to wait in-between targets */
     public float targetInterval = 40f, targetSwitchInterval = 70f;
     /** rotation speed of weapon when rotation is enabled, in degrees/t*/
@@ -97,6 +109,8 @@ public class Weapon implements Cloneable{
     public ShootPattern shoot = new ShootPattern();
     /** radius of shadow drawn under the weapon; <0 to disable */
     public float shadow = -1f;
+    /** Whether to draw the shadow while the weapon is switching. */
+    public boolean switchingShadow = true;
     /** fraction of velocity that is random */
     public float velocityRnd = 0f;
     /** extra velocity that is added as a fraction */
@@ -201,18 +215,34 @@ public class Weapon implements Cloneable{
 
     //TODO copy-pasted code
     public void drawOutline(Unit unit, WeaponMount mount){
-        if(!outlineRegion.found()) return;
+        if(!mount.enabled() || !outlineRegion.found()) return;
 
         float
         rotation = unit.rotation - 90,
         realRecoil = Mathf.pow(mount.recoil, recoilPow) * recoil,
-        weaponRotation  = rotation + (rotate ? mount.rotation : baseRotation),
+        weaponRotation  = independentRotation ? (rotate ? mount.rotation - 90 : unit.rotation + baseRotation - 90) : rotation + (rotate ? mount.rotation : baseRotation),
         wx = unit.x + Angles.trnsx(rotation, x, y) + Angles.trnsx(weaponRotation, 0, -realRecoil),
         wy = unit.y + Angles.trnsy(rotation, x, y) + Angles.trnsy(weaponRotation, 0, -realRecoil);
 
         Draw.xscl = -Mathf.sign(flipSprite);
         Draw.rect(outlineRegion, wx, wy, weaponRotation);
         Draw.xscl = 1f;
+    }
+
+    public void drawParts(Unit unit, WeaponMount mount, boolean under){
+        if(parts.size == 0) return;
+
+        for(int i = 0; i < parts.size; i++){
+            var part = parts.get(i);
+            if(part.under != under) continue;
+
+            //switchProgress parts must only show up when actively switching
+            if(part.switchPart && (mount.active || mount.switchProgress > 0.99999f || mount.switchProgress < 0.00001f)) continue;
+
+            DrawPart.params.setRecoil(part.recoilIndex >= 0 && mount.recoils != null ? mount.recoils[part.recoilIndex] : mount.recoil);
+            unit.type.applyColor(unit);
+            part.draw(DrawPart.params);
+        }
     }
 
     public void draw(Unit unit, WeaponMount mount){
@@ -223,30 +253,25 @@ public class Weapon implements Cloneable{
         float
         rotation = unit.rotation - 90,
         realRecoil = Mathf.pow(mount.recoil, recoilPow) * recoil,
-        weaponRotation  = rotation + (rotate ? mount.rotation : baseRotation),
-        wx = unit.x + Angles.trnsx(rotation, x, y) + Angles.trnsx(weaponRotation, 0, -realRecoil),
-        wy = unit.y + Angles.trnsy(rotation, x, y) + Angles.trnsy(weaponRotation, 0, -realRecoil);
+        weaponRot  = independentRotation ? (rotate ? mount.rotation - 90 : unit.rotation + baseRotation - 90) : rotation + (rotate ? mount.rotation : baseRotation),
+        wx = unit.x + Angles.trnsx(rotation, x, y) + Angles.trnsx(weaponRot, 0, -realRecoil),
+        wy = unit.y + Angles.trnsy(rotation, x, y) + Angles.trnsy(weaponRot, 0, -realRecoil);
 
-        if(shadow > 0){
+        if(shadow > 0 && (switchIndex < 0 || mount.enabled() || (switchingShadow && mount.switchProgress < 0.9999f))){
+            Draw.z(z);
             Drawf.shadow(wx, wy, shadow);
         }
 
-        if(top){
+        Draw.z(z + layerOffset);
+
+        if(top && mount.enabled()){
             drawOutline(unit, mount);
         }
 
         if(parts.size > 0){
-            DrawPart.params.set(mount.warmup, mount.reload / reload, mount.smoothReload, mount.heat, mount.recoil, mount.charge, wx, wy, weaponRotation + 90);
+            DrawPart.params.set(mount.warmup, mount.reload / reload, mount.smoothReload, mount.heat, mount.recoil, mount.charge, wx, wy, weaponRot + 90).setUnit(unit).setSwitchProgress(mount.switchProgress);
             DrawPart.params.sideMultiplier = flipSprite ? -1 : 1;
-
-            for(int i = 0; i < parts.size; i++){
-                var part = parts.get(i);
-                DrawPart.params.setRecoil(part.recoilIndex >= 0 && mount.recoils != null ? mount.recoils[part.recoilIndex] : mount.recoil);
-                if(part.under){
-                    unit.type.applyColor(unit);
-                    part.draw(DrawPart.params);
-                }
-            }
+            drawParts(unit, mount, true);
         }
 
         float prev = Draw.xscl;
@@ -256,34 +281,29 @@ public class Weapon implements Cloneable{
         //fix color
         unit.type.applyColor(unit);
 
-        if(region.found()) Draw.rect(region, wx, wy, weaponRotation);
+        if(mount.enabled()){
+            if(region.found()) Draw.rect(region, wx, wy, weaponRot);
 
-        if(cellRegion.found()){
-            Draw.color(unit.type.cellColor(unit));
-            Draw.rect(cellRegion, wx, wy, weaponRotation);
-            Draw.color();
-        }
+            if(cellRegion.found()){
+                Draw.color(unit.type.cellColor(unit));
+                Draw.rect(cellRegion, wx, wy, weaponRot);
+                Draw.color();
+            }
 
-        if(heatRegion.found() && mount.heat > 0){
-            Draw.color(heatColor, mount.heat);
-            Draw.blend(Blending.additive);
-            Draw.rect(heatRegion, wx, wy, weaponRotation);
-            Draw.blend();
-            Draw.color();
+            if(heatRegion.found() && mount.heat > 0){
+                Draw.color(heatColor, mount.heat);
+                Draw.blend(Blending.additive);
+                Draw.rect(heatRegion, wx, wy, weaponRot);
+                Draw.blend();
+                Draw.color();
+            }
         }
 
         Draw.xscl = prev;
 
         if(parts.size > 0){
             //TODO does it need an outline?
-            for(int i = 0; i < parts.size; i++){
-                var part = parts.get(i);
-                DrawPart.params.setRecoil(part.recoilIndex >= 0 && mount.recoils != null ? mount.recoils[part.recoilIndex] : mount.recoil);
-                if(!part.under){
-                    unit.type.applyColor(unit);
-                    part.draw(DrawPart.params);
-                }
-            }
+            drawParts(unit, mount, false);
         }
 
         Draw.xscl = 1f;
@@ -296,7 +316,9 @@ public class Weapon implements Cloneable{
     }
 
     public void update(Unit unit, WeaponMount mount){
-        boolean can = unit.canShoot();
+        if(!mount.enabled()) return;
+
+        boolean can = unit.canShoot() && mount.enabled();
         float lastReload = mount.reload;
         mount.reload = Math.max(mount.reload - Time.delta * unit.reloadMultiplier, 0);
         mount.recoil = Mathf.approachDelta(mount.recoil, 0, unit.reloadMultiplier / recoilTime);
@@ -357,21 +379,21 @@ public class Weapon implements Cloneable{
             float axisX = unit.x + Angles.trnsx(unit.rotation - 90,  x, y),
             axisY = unit.y + Angles.trnsy(unit.rotation - 90,  x, y);
 
-            mount.targetRotation = Angles.angle(axisX, axisY, mount.aimX, mount.aimY) - unit.rotation;
+            mount.targetRotation = independentRotation ? Angles.angle(axisX, axisY, mount.aimX, mount.aimY) : Angles.angle(axisX, axisY, mount.aimX, mount.aimY) - unit.rotation;
             mount.rotation = Angles.moveToward(mount.rotation, mount.targetRotation, rotateSpeed * Time.delta);
-            if(rotationLimit < 360){
+            if(!independentRotation && rotationLimit < 360){
                 float dst = Angles.angleDist(mount.rotation, baseRotation);
-                if(dst > rotationLimit/2f){
+                if(dst > rotationLimit / 2f){
                     mount.rotation = Angles.moveToward(mount.rotation, baseRotation, dst - rotationLimit/2f);
                 }
             }
         }else if(!rotate){
-            mount.rotation = baseRotation;
+            mount.rotation = independentRotation ? unit.rotation + baseRotation : baseRotation;
             mount.targetRotation = unit.angleTo(mount.aimX, mount.aimY);
         }
 
         float
-        weaponRotation = unit.rotation - 90 + (rotate ? mount.rotation : baseRotation),
+        weaponRotation = independentRotation ? (rotate ? mount.rotation - 90 : unit.rotation + baseRotation - 90) : unit.rotation - 90 + (rotate ? mount.rotation : baseRotation),
         bulletX = mountX + Angles.trnsx(weaponRotation, this.shootX, this.shootY),
         bulletY = mountY + Angles.trnsy(weaponRotation, this.shootX, this.shootY),
         shootAngle = bulletRotation(unit, mount, bulletX, bulletY);
@@ -459,7 +481,7 @@ public class Weapon implements Cloneable{
     }
 
     protected float bulletRotation(Unit unit, WeaponMount mount, float bulletX, float bulletY){
-        return rotate ? unit.rotation + mount.rotation : Angles.angle(bulletX, bulletY, mount.aimX, mount.aimY) + (unit.rotation - unit.angleTo(mount.aimX, mount.aimY)) + baseRotation;
+        return rotate ? (independentRotation ? mount.rotation : unit.rotation + mount.rotation) : Angles.angle(bulletX, bulletY, mount.aimX, mount.aimY) + (unit.rotation - unit.angleTo(mount.aimX, mount.aimY)) + baseRotation;
     }
 
     protected void shoot(Unit unit, WeaponMount mount, float shootX, float shootY, float rotation){
@@ -491,13 +513,13 @@ public class Weapon implements Cloneable{
     }
 
     protected void bullet(Unit unit, WeaponMount mount, float xOffset, float yOffset, float angleOffset, Mover mover){
-        if(!unit.isAdded()) return;
+        if(!unit.isAdded() || !mount.enabled()) return;
 
         mount.charging = false;
         float
         xSpread = Mathf.range(xRand),
         ySpread = Mathf.range(yRand),
-        weaponRotation = unit.rotation - 90 + (rotate ? mount.rotation : baseRotation),
+        weaponRotation = independentRotation ? (rotate ? mount.rotation - 90 : unit.rotation + baseRotation - 90) : unit.rotation - 90 + (rotate ? mount.rotation : baseRotation),
         mountX = unit.x + Angles.trnsx(unit.rotation - 90, x, y),
         mountY = unit.y + Angles.trnsy(unit.rotation - 90, x, y),
         bulletX = mountX + Angles.trnsx(weaponRotation, this.shootX + xOffset + xSpread, this.shootY + yOffset + ySpread),
@@ -536,7 +558,7 @@ public class Weapon implements Cloneable{
     protected void handleBullet(Unit unit, WeaponMount mount, Bullet bullet){
         if(continuous){
             float
-                weaponRotation = unit.rotation - 90 + (rotate ? mount.rotation : baseRotation),
+                weaponRotation = independentRotation ? (rotate ? mount.rotation - 90 : unit.rotation + baseRotation - 90) : unit.rotation - 90 + (rotate ? mount.rotation : baseRotation),
                 mountX = unit.x + Angles.trnsx(unit.rotation - 90, x, y),
                 mountY = unit.y + Angles.trnsy(unit.rotation - 90, x, y),
                 bulletX = mountX + Angles.trnsx(weaponRotation, this.shootX, this.shootY),

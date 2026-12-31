@@ -220,18 +220,25 @@ public class AIController implements UnitController{
             boolean shoot = false;
 
             if(mount.target != null){
-                shoot = mount.target.within(mountX, mountY, wrange + (mount.target instanceof Sized s ? s.hitSize()/2f : 0f)) && shouldShoot();
+                if(mount.enabled()){
+                    shoot = mount.target.within(mountX, mountY, wrange + (mount.target instanceof Sized s ? s.hitSize()/2f : 0f)) && shouldShoot();
 
-                if(unit.type.autoDropBombs && !shoot){
-                    if(bomberTarget == null || !bomberTarget.isAdded() || !bomberTarget.within(unit, unit.hitSize/2f + ((Sized)bomberTarget).hitSize()/2f)){
-                        bomberTarget = Units.closestTarget(unit.team, unit.x, unit.y, unit.hitSize, u -> !u.isFlying(), t -> true);
+                    if(unit.type.autoDropBombs && !shoot){
+                        if(bomberTarget == null || !bomberTarget.isAdded() || !bomberTarget.within(unit, unit.hitSize/2f + ((Sized)bomberTarget).hitSize()/2f)){
+                            bomberTarget = Units.closestTarget(unit.team, unit.x, unit.y, unit.hitSize, u -> !u.isFlying(), t -> true);
+                        }
+                        shoot = bomberTarget != null;
                     }
-                    shoot = bomberTarget != null;
                 }
 
                 Vec2 to = Predict.intercept(unit, mount.target, weapon.bullet);
                 mount.aimX = to.x;
                 mount.aimY = to.y;
+            }
+
+            if(!mount.enabled()){
+                mount.shoot = mount.rotate = false;
+                continue;
             }
 
             mount.shoot = mount.rotate = shoot;
@@ -339,7 +346,7 @@ public class AIController implements UnitController{
             }
         }
 
-        if(diff > 70f && vec.len() < circleLength){
+        if(diff > 70f && vec.len2() < Mathf.sqr(circleLength)){
             vec.setAngle(unit.vel().angle());
         }else if(unit.type.omniMovement){ //non-omni movement units don't need to do this as the turning is already smoothed out
             vec.setAngle(Angles.moveToward(unit.vel().angle(), vec.angle(), 6f));
@@ -359,7 +366,7 @@ public class AIController implements UnitController{
 
         vec.set(target).sub(unit);
 
-        if(vec.len() < circleLength){
+        if(vec.len2() < Mathf.sqr(circleLength)){
             vec.rotate((circleLength - vec.len()) / circleLength * 180f);
         }
 

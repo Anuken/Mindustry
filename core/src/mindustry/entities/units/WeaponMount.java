@@ -52,9 +52,22 @@ public class WeaponMount{
     public @Nullable Teamc target;
     /** retarget counter */
     public float retarget = 0f;
+    /** switch retry counter */
+    public float switchRetryTimer = 0f;
+    /** whether this weapon is currently active. Inactive weapons are not updated or drawn */
+    public boolean active = true;
+    /** progress while switching this weapon, 0 to 1 */
+    public float switchProgress = 1f;
+
+    /** Cached fields for weapon switching. */
+    public @Nullable WeaponMount firstLinked, nextLinked;
 
     public WeaponMount(Weapon weapon){
         this.weapon = weapon;
         this.rotation = weapon.baseRotation;
+    }
+
+    public boolean enabled(){
+        return active && switchProgress >= 1f;
     }
 }

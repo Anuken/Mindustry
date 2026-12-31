@@ -3,7 +3,9 @@ package mindustry.entities.part;
 import arc.graphics.g2d.*;
 import arc.math.*;
 import arc.struct.*;
+import arc.util.*;
 import mindustry.*;
+import mindustry.gen.*;
 
 public abstract class DrawPart{
     public static final PartParams params = new PartParams();
@@ -16,6 +18,8 @@ public abstract class DrawPart{
     public int weaponIndex = 0;
     /** Which recoil counter to use. < 0 to use base recoil.  */
     public int recoilIndex = -1;
+    /** Whether this part should be considered for weapon switch drawing. Use in combination with {@link PartProgress#switchProgress} */
+    public boolean switchPart = false;
 
     public abstract void draw(PartParams params);
     public void load(String name){}
@@ -24,9 +28,12 @@ public abstract class DrawPart{
     /** Parameters for drawing a part in draw(). */
     public static class PartParams{
         //TODO document
-        public float warmup, reload, smoothReload, heat, recoil, life, charge;
+        public float warmup, reload, smoothReload, heat, recoil, life, charge, switchProgress;
         public float x, y, rotation;
+        public float switchX, switchY, switchRotation;
         public int sideOverride = -1, sideMultiplier = 1;
+        /** The unit this part is being drawn for. Null otherwise. */
+        public @Nullable Unit unit;
 
         public PartParams set(float warmup, float reload, float smoothReload, float heat, float recoil, float charge, float x, float y, float rotation){
             this.warmup = warmup;
@@ -35,17 +42,40 @@ public abstract class DrawPart{
             this.recoil = recoil;
             this.smoothReload = smoothReload;
             this.charge = charge;
+            this.switchProgress = 1f;
             this.x = x;
             this.y = y;
             this.rotation = rotation;
+            this.switchX = x;
+            this.switchY = y;
+            this.switchRotation = rotation;
             this.sideOverride = -1;
             this.life = 0f;
             this.sideMultiplier = 1;
+            this.unit = null;
+            return this;
+        }
+
+        public PartParams setUnit(@Nullable Unit unit){
+            this.unit = unit;
+            this.life = unit instanceof Scaled scaled ? scaled.fin() : 0f;
             return this;
         }
 
         public PartParams setRecoil(float recoils){
             this.recoil = recoils;
+            return this;
+        }
+
+        public PartParams setSwitchProgress(float switchProgress){
+            this.switchProgress = switchProgress;
+            return this;
+        }
+
+        public PartParams setSwitchPosition(float x, float y, float rotation){
+            this.switchX = x;
+            this.switchY = y;
+            this.switchRotation = rotation;
             return this;
         }
     }
@@ -84,8 +114,16 @@ public abstract class DrawPart{
         recoil = p -> p.recoil,
         /** Weapon heat, 1 when just fired, 0, when it has cooled down (duration depends on weapon) */
         heat = p -> p.heat,
+        /** Weapon switch animation progress, 0 when not switching, 1 when finished. */
+        switchProgress = p -> p.switchProgress,
         /** Lifetime fraction, 0 to 1. Only for missiles. */
         life = p -> p.life,
+        /** Unit health fraction, 0 to 1. */
+        health = p -> p.unit == null || p.unit.maxHealth <= 0f ? 0f : p.unit.health / p.unit.maxHealth,
+        /** Fraction of health the unit is missing, 0 to 1. */
+        damage = p -> p.unit == null || p.unit.maxHealth <= 0f ? 0f : 1f - p.unit.health / p.unit.maxHealth,
+        /** Unit speed. */
+        speed = p -> p.unit == null ? 0f : p.unit.vel().len(),
         /** Current unscaled value of Vars.state.time. */
         time = p -> Vars.state.time;
 
@@ -186,6 +224,14 @@ public abstract class DrawPart{
         default PartProgress curve(Interp interp){
             return CompatFix.curve(this, interp);
         }
+
+        default PartProgress pow(float exponent){
+            return CompatFix.pow(this, exponent);
+        }
+
+        default PartProgress pulse(float frequency, float amplitude, float offset){
+            return CompatFix.pulse(this, frequency, amplitude, offset);
+        }
     }
 
     public interface PartFunc{
@@ -266,6 +312,13 @@ public abstract class DrawPart{
             return p -> self.get(p) + Mathf.absin(Vars.state.time, scl, mag);
         }
 
+        static PartProgress pulse(PartProgress self, float frequency, float amplitude, float offset){
+            return p -> {
+                float value = self.get(p);
+                return value <= 0.001f ? 0f : Mathf.absin(Vars.state.time, frequency / value, value * amplitude + offset);
+            };
+        }
+
         static PartProgress mod(PartProgress self, float amount){
             return p -> Mathf.mod(self.get(p), amount);
         }
@@ -280,6 +333,10 @@ public abstract class DrawPart{
 
         static PartProgress curve(PartProgress self, Interp interp){
             return p -> interp.apply(self.get(p));
+        }
+
+        static PartProgress pow(PartProgress self, float exponent){
+            return p -> Mathf.pow(self.get(p), exponent);
         }
     }
 }

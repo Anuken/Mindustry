@@ -12,9 +12,10 @@ import arc.scene.ui.Tooltip.*;
 import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
-import mindustry.*;
 import mindustry.content.*;
 import mindustry.core.*;
+import mindustry.entities.*;
+import mindustry.entities.Units.*;
 import mindustry.entities.abilities.*;
 import mindustry.entities.bullet.*;
 import mindustry.gen.*;
@@ -37,7 +38,7 @@ public class StatValues{
     }
 
     public static StatValue bool(boolean value){
-        return table ->  table.add(!value ? "@no" : "@yes");
+        return table -> table.add(!value ? "@no" : "@yes");
     }
 
     public static String fixValue(float value){
@@ -71,7 +72,7 @@ public class StatValues{
 
     public static StatValue multiplierModifier(float value, StatUnit unit, boolean merge){
         return table -> {
-            String l1 = (unit.icon == null ? "" : unit.icon + " ") + multStat(value), l2 = (unit.space ? " " : "") + unit.localized();
+            String l1 = (unit.icon == null ? "" : unit.icon + " ") + Strings.multStat(value), l2 = (unit.space ? " " : "") + unit.localized();
 
             if(merge){
                 table.add(l1 + l2).left();
@@ -92,7 +93,7 @@ public class StatValues{
 
     public static StatValue percentModifier(float value, StatUnit unit, boolean merge){
         return table -> {
-            String l1 = (unit.icon == null ? "" : unit.icon + " ") + ammoStat((value - 1) * 100), l2 = (unit.space ? " " : "") + unit.localized();
+            String l1 = (unit.icon == null ? "" : unit.icon + " ") + Strings.ammoStat((value - 1) * 100), l2 = (unit.space ? " " : "") + unit.localized();
 
             if(merge){
                 table.add(l1 + l2).left();
@@ -181,6 +182,20 @@ public class StatValues{
         };
     }
 
+    public static String unitSort(Sortf value){
+        String name = null;
+        for(var field : UnitSorts.class.getFields()){  //should probably be cached
+            try{
+                if(field.get(null) == value){
+                    name = field.getName().toLowerCase();
+                    break;
+                }
+            }catch(Exception ignored){
+            }
+        }
+        return name != null ? Core.bundle.get("sort." + name) : "unknown";
+    }
+
     public static Table displayLiquid(Liquid liquid, float amount, boolean perSecond){
         Table t = new Table();
 
@@ -213,7 +228,7 @@ public class StatValues{
             }
             element.clicked(() -> {
                 if(!content.isHidden()){
-                    Vars.ui.content.show(content);
+                    ui.content.show(content);
                 }
             });
         }
@@ -232,6 +247,9 @@ public class StatValues{
         (status.reactive ? "" :
         "[lightgray] ~ [stat]" + Strings.autoFixed(duration / 60f, 1) +
         "[lightgray] " + Core.bundle.get("unit.seconds"));
+    }
+    public static String statusText(StatusEffect status, float duration){
+        return statusText(status, duration, 1f);
     }
 
     /** Displays an item with a specified amount. */
@@ -360,7 +378,7 @@ public class StatValues{
                 c.left();
 
                 if(state.isGame()){
-                    var blocks = Vars.content.blocks()
+                    var blocks = content.blocks()
                     .select(block -> (!checkFloors || block instanceof Floor) && state.indexer.isBlockPresent(block) && block.attributes.get(attr) != 0 && !((block instanceof Floor f && f.isDeep()) && !floating))
                     .with(s -> s.sort(f -> f.attributes.get(attr)));
 
@@ -409,7 +427,7 @@ public class StatValues{
                     c.left();
 
                     if(state.isGame()){
-                        var blocks = Vars.content.blocks()
+                        var blocks = content.blocks()
                         .select(block -> (!checkFloors || block instanceof Floor) && state.indexer.isBlockPresent(block) && block.attributes.get(attr) != 0 && !((block instanceof Floor f && f.isDeep()) && !floating))
                         .with(s -> s.sort(f -> f.attributes.get(attr)));
 
@@ -540,7 +558,7 @@ public class StatValues{
                     if(!filter.get(liquid)) continue;
 
                     c.table(Styles.grayPanel, b -> {
-                        b.image(liquid.uiIcon).size(40).pad(10f).left().scaling(Scaling.fit).with(i -> withTooltip(i, liquid, false));;
+                        b.image(liquid.uiIcon).size(40).pad(10f).left().scaling(Scaling.fit).with(i -> withTooltip(i, liquid, false));
                         b.table(info -> {
                             info.add(liquid.localizedName).left().row();
                             info.add(Strings.autoFixed(maxUsed * 60f, 2) + StatUnit.perSecond.localized()).left().color(Color.lightGray);
@@ -627,26 +645,24 @@ public class StatValues{
     public static StatValue itemBoosters(String unit, float timePeriod, float speedBoost, float rangeBoost, ItemStack[] items){
         return table -> {
             table.row();
-            table.table(c -> {
-                c.table(Styles.grayPanel, b -> {
-                    b.table(it -> {
-                        for(ItemStack stack : items){
-                            if(timePeriod < 0){
-                                it.add(displayItem(stack.item, stack.amount, true)).pad(10f).padLeft(15f).left();
-                            }else{
-                                it.add(displayItem(stack.item, stack.amount, timePeriod, true)).pad(10f).padLeft(15f).left();
-                            }
-                            it.row();
+            table.table(c -> c.table(Styles.grayPanel, b -> {
+                b.table(it -> {
+                    for(ItemStack stack : items){
+                        if(timePeriod < 0){
+                            it.add(displayItem(stack.item, stack.amount, true)).pad(10f).padLeft(15f).left();
+                        }else{
+                            it.add(displayItem(stack.item, stack.amount, timePeriod, true)).pad(10f).padLeft(15f).left();
                         }
-                    }).left();
+                        it.row();
+                    }
+                }).left();
 
-                    b.table(bt -> {
-                        bt.right().defaults().padRight(3).left();
-                        if(rangeBoost != 0) bt.add("[lightgray]+[stat]" + Strings.autoFixed(rangeBoost / tilesize, 2) + "[lightgray] " + StatUnit.blocks.localized()).row();
-                        if(speedBoost != 0) bt.add("[lightgray]" + unit.replace("{0}", "[stat]" + Strings.autoFixed(speedBoost, 2) + "[lightgray]"));
-                    }).right().top().grow().pad(10f).padRight(15f);
-                }).growX().pad(5).padBottom(-5).row();
-            }).growX().colspan(table.getColumns());
+                b.table(bt -> {
+                    bt.right().defaults().padRight(3).left();
+                    if(rangeBoost != 0) bt.add("[lightgray]+[stat]" + Strings.autoFixed(rangeBoost / tilesize, 2) + "[lightgray] " + StatUnit.blocks.localized()).row();
+                    if(speedBoost != 0) bt.add("[lightgray]" + unit.replace("{0}", "[stat]" + Strings.autoFixed(speedBoost, 2) + "[lightgray]"));
+                }).right().top().grow().pad(10f).padRight(15f);
+            }).growX().pad(5).padBottom(-5).row()).growX().colspan(table.getColumns());
             table.row();
         };
     }
@@ -654,6 +670,11 @@ public class StatValues{
     public static StatValue weapons(UnitType unit, Seq<Weapon> weapons){
         return table -> {
             table.row();
+
+            Table linkedCards = new Table(), unlinkedCards = new Table();
+            Seq<WeaponLink> links = new Seq<>();
+            IntMap<Table> lastInGroup = new IntMap<>();
+
             for(int i = 0; i < weapons.size; i++){
                 int index = i;
                 Weapon weapon = weapons.get(i);
@@ -662,20 +683,113 @@ public class StatValues{
                     //flipped weapons are not given stats
                     continue;
                 }
+                int switchCount = 0;
+                if(weapon.switchIndex >= 0){
+                    for(Weapon other : weapons){
+                        if(!other.flipSprite && other.switchIndex == weapon.switchIndex){
+                            switchCount++;
+                        }
+                    }
+                }
+                int switchSize = switchCount;
+                Table cards = switchSize > 1 ? linkedCards : unlinkedCards;
 
                 TextureRegion region = !weapon.name.isEmpty() ? Core.atlas.find(weapon.name + "-preview", weapon.region) : null;
 
-                table.table(Styles.grayPanel, w -> {
+                Cell<Table> cell = cards.table(Styles.grayPanel, w -> {
                     w.left().top().defaults().padRight(3).left();
-                    if(region != null && region.found() && weapon.showStatSprite) w.image(region).size(60).scaling(Scaling.bounded).left().top();
-                    w.row();
+
+                    w.table(hb -> {
+                        if(region != null && region.found() && weapon.showStatSprite) hb.image(region).size(60).scaling(Scaling.bounded).left().top().padRight(7);
+                        if(switchSize > 1){
+                            hb.table(tb -> {
+                                tb.left();
+                                tb.add("[stat]" + Core.bundle.get("stat.weapons.switchable")).left().padRight(20);
+                                tb.table(tg -> {
+                                    tg.left().top().defaults().left();
+                                    tg.add(Core.bundle.format("stat.weapons.linked", switchSize)).row();
+                                    tg.add("[white]" + (weapon.minSwitchRange <= 0f ? "0" : Strings.autoFixed(weapon.minSwitchRange / tilesize, 2)) + "[lightgray] - []" +
+                                    (weapon.maxSwitchRange <= 0f ? Core.bundle.get("name.token.unlimited") : Strings.autoFixed(weapon.maxSwitchRange / tilesize, 2)) + " [lightgray]" + StatUnit.blocks.localized());
+                                });
+                            }).left().top();
+                        }
+                        hb.add().expandX();
+                    }).growX().left().row();
+
                     tableInfo(w, "unit." + unit.name + ".weapon." + index + ".info");
 
                     weapon.addStats(unit, w);
-                }).growX().pad(5).margin(10);
-                table.row();
+                });
+                cell.growX().pad(5).margin(10);
+
+                if(switchSize > 1){
+                    Table previous = lastInGroup.get(weapon.switchIndex);
+                    if(previous != null) links.add(new WeaponLink(previous, cell.get()));
+                    lastInGroup.put(weapon.switchIndex, cell.get());
+                }
+                cards.row();
+            }
+
+            if(linkedCards.getChildren().size > 0){
+                if(links.size > 0) linkedCards.marginLeft(26f);
+                table.add(new Stack(linkedCards, new WeaponLinkElement(linkedCards, links))).growX().row();
+            }
+
+            if(unlinkedCards.getChildren().size > 0){
+                table.add(unlinkedCards).growX().row();
             }
         };
+    }
+
+    private record WeaponLink(Table from, Table to){}
+
+    /** Draws arrows between linked weapon cards. */
+    private static class WeaponLinkElement extends Element{
+        final Table cards;
+        final Seq<WeaponLink> links;
+
+        WeaponLinkElement(Table cards, Seq<WeaponLink> links){
+            this.cards = cards;
+            this.links = links;
+            touchable = Touchable.disabled;
+        }
+
+        @Override
+        public void draw(){
+            if(links.size == 0) return;
+            TextureRegion arrowRegion = Core.atlas.find("logic-node");
+            if(arrowRegion == null || !arrowRegion.found()) return;
+
+            cards.validate();
+
+            float box = Scl.scl(20f);
+            float tipOffset = box * 0.375f;
+            float depth = Scl.scl(26f) * 0.75f;
+
+            Lines.stroke(Scl.scl(4f), Pal.accent);
+            Draw.alpha(parentAlpha);
+
+            for(WeaponLink link : links){
+                if(link.from.parent == null || link.to.parent == null) continue;
+
+                link.from.localToAscendantCoordinates(cards, Tmp.v1.setZero());
+                float fx = x + Tmp.v1.x, fy = y + Tmp.v1.y + link.from.getHeight() / 2f;
+                link.to.localToAscendantCoordinates(cards, Tmp.v1.setZero());
+                float tx = x + Tmp.v1.x, ty = y + Tmp.v1.y + link.to.getHeight() / 2f;
+                float dy = (ty == fy ? 0f : ty > fy ? 1f : -1f) * depth * 0.5f;
+
+                Lines.beginLine();
+                Lines.linePoint(fx - tipOffset / 2, fy);
+                Lines.linePoint(fx - depth, fy + dy);
+                Lines.linePoint(fx - depth, ty - dy);
+                Lines.linePoint(tx - tipOffset / 2, ty);
+                Lines.endLine();
+
+                Draw.rect(arrowRegion, fx - tipOffset, fy - 4f, box, box, 0f);
+                Draw.rect(arrowRegion, tx - tipOffset, ty + 4f, box, box, 0f);
+            }
+            Draw.reset();
+        }
     }
 
     public static StatValue abilities(Seq<Ability> abilities){
@@ -698,26 +812,22 @@ public class StatValues{
     }
 
     public static <T extends UnlockableContent> StatValue ammo(ObjectMap<T, BulletType> map){
-        return ammo(map, false, false, null);
-    }
-
-    public static <T extends UnlockableContent> StatValue ammo(ObjectMap<T, BulletType> map, boolean showUnit){
-        return ammo(map, false, showUnit, null);
-    }
-
-    public static <T extends UnlockableContent> StatValue ammo(ObjectMap<T, BulletType> map, String blockName){
-        return ammo(map, false, false, blockName);
-    }
-
-    public static <T extends UnlockableContent> StatValue ammo(ObjectMap<T, BulletType> map, boolean showUnit, String blockName){
-        return ammo(map, false, showUnit, blockName);
+        return ammo(map, false, false, null, null);
     }
 
     public static <T extends UnlockableContent> StatValue ammo(ObjectMap<T, BulletType> map, boolean nested, boolean showUnit){
-        return ammo(map, nested, showUnit, null);
+        return ammo(map, nested, showUnit, null, null);
     }
 
-    public static <T extends UnlockableContent> StatValue ammo(ObjectMap<T, BulletType> map, boolean nested, boolean showUnit, @Nullable String blockName){
+    public static <T extends UnlockableContent> StatValue ammo(ObjectMap<T, BulletType> map, Turret turret){
+        return ammo(map, turret, false);
+    }
+
+    public static <T extends UnlockableContent> StatValue ammo(ObjectMap<T, BulletType> map, Turret turret, boolean showUnit){
+        return ammo(map, false, showUnit, turret != null ? turret.name : null, turret);
+    }
+
+    public static <T extends UnlockableContent> StatValue ammo(ObjectMap<T, BulletType> map, boolean nested, boolean showUnit, @Nullable String blockName, @Nullable Turret turret){
         return table -> {
 
             table.row();
@@ -732,8 +842,16 @@ public class StatValues{
                 while(shown.spawnUnit != null && shown.spawnUnit.weapons.size > 0){
                     shown = shown.spawnUnit.weapons.first().bullet;
                 }
-
                 BulletType type = shown;
+                int patternShots;
+
+                if(type.shootPattern != null){
+                    patternShots = type.shootPattern.shots;
+                }else if(turret != null){
+                    patternShots = turret.shoot.shots;
+                }else{
+                    patternShots = 1;
+                }
 
                 boolean compact = t instanceof UnitType && (!showUnit || type != ammoType) || nested;
 
@@ -746,11 +864,17 @@ public class StatValues{
 
                             title.add(t.localizedName).padRight(10).left().top();
 
-                            if(ammoType.displayAmmoUsed && ammoType.statLiquidConsumed > 0f){
-                                title.add("[stat]" + fixValue(ammoType.statLiquidConsumed * ammoType.ammoUsed * 60f) + " [lightgray]" + StatUnit.perSecond.localized());
+                            if(ammoType.displayAmmoUsed && turret != null){
+                                float uses = !turret.consumeAmmoOnce ? patternShots : 1f;
+
+                                if(ammoType.statLiquidConsumed > 0f){
+                                    title.add("[stat]" + fixValue(ammoType.statLiquidConsumed * ammoType.ammoUsed * 60f) + "[lightgray]" + StatUnit.perSecond.localized());
+                                }else{
+                                    title.add("[stat]" + fixValue(uses * ammoType.ammoUsed) + "[lightgray]" + (patternShots > 1 ? StatUnit.perBurst.localized() : StatUnit.perShot.localized()));
+                                }
                             }
                         });
-                        bt.row();
+                        bt.row().marginBottom(6f);
                     }
 
                     if(blockName != null && t != null){
@@ -758,67 +882,84 @@ public class StatValues{
                         bt.row();
                     }
 
-                    if(type.damage > 0 && (type.collides || type.splashDamage <= 0)){
-                        bt.add(Core.bundle.format("bullet.damage", type.damage) + (type.continuousDamage() > 0 ?
-                        "[lightgray] ~ [stat]" + Core.bundle.format("bullet.damage", type.continuousDamage()) + StatUnit.perSecond.localized() : ""));
+                    if(patternShots != 1 && (turret == null || turret.notBulletPatternShots())){
+                        sep(bt, "[stat]" + patternShots + " [lightgray]" + StatUnit.bullets.localized());
                     }
 
-                    if(type.buildingDamageMultiplier != 1){
-                        sep(bt, Core.bundle.format("bullet.buildingdamage", ammoStat((int)(type.buildingDamageMultiplier * 100 - 100))));
-                    }
-
-                    if(type.rangeChange != 0 && !compact){
-                        sep(bt, Core.bundle.format("bullet.range", ammoStat(type.rangeChange / tilesize)));
-                    }
-
-                    if(type.shieldDamageMultiplier != 1){
-                        sep(bt, Core.bundle.format("bullet.shielddamage", ammoStat((int)(type.shieldDamageMultiplier * 100 - 100))));
+                    // delayFrags as a workaround to show railbullettype damage and splash
+                    if(type.damage > 0 && (type.collides || type.delayFrags || type.splashDamage <= 0)){
+                        sep(bt, Strings.joinEntries(() -> true, () -> type.continuousDamage() > 0,
+                        Core.bundle.format("bullet.damage", type.damage), Core.bundle.format("bullet.damage", type.continuousDamage()) + StatUnit.perSecond.localized()));
                     }
 
                     if(type.splashDamage > 0){
                         sep(bt, Core.bundle.format("bullet.splashdamage", (int)type.splashDamage, Strings.fixed(type.splashDamageRadius / tilesize, 1)));
                     }
 
-                    if(t instanceof Item && !compact && ammoType.displayAmmoUsed){
-                        sep(bt, Core.bundle.format("bullet.ammoused", fixValue(ammoType.ammoUsed)));
+                    if(type.maxDamageFraction > 0){
+                        sep(bt, Core.bundle.format("bullet.maxdamagefraction", (int)(type.maxDamageFraction * 100)));
+                    }
+
+                    if(type.buildingDamageMultiplier != 1f){
+                        sep(bt, Core.bundle.format("bullet.buildingdamage", Strings.signedMultStat(type.buildingDamageMultiplier)));
+                    }
+
+                    if(type.airDamageMultiplier != 1f){
+                        sep(bt, Core.bundle.format("bullet.airdamagemultiplier", Strings.signedMultStat(type.airDamageMultiplier)));
+                    }
+
+                    if(type.missileDamageMultiplier != 1f){
+                        sep(bt, Core.bundle.format("bullet.missiledamagemultiplier", Strings.signedMultStat(type.missileDamageMultiplier)));
+                    }
+
+                    sep(bt, Strings.joinEntries(() -> type.rangeChange != 0 && !compact, () -> type.rotateSpeedMultiplier != 1f && !compact,
+                    Core.bundle.format("bullet.range", Strings.ammoStat(type.rangeChange / tilesize)),
+                    Core.bundle.format("bullet.rotatespeedmultiplier", Strings.signedMultStat(type.rotateSpeedMultiplier))));
+
+                    if(type.shieldDamageMultiplier != 1){
+                        sep(bt, Core.bundle.format("bullet.shielddamage", Strings.signedMultStat(type.shieldDamageMultiplier)));
                     }
 
                     if(!compact && !Mathf.equal(type.reloadMultiplier, 1f)){
-                        int val = (int)(type.reloadMultiplier * 100 - 100);
-                        sep(bt, Core.bundle.format("bullet.reload", ammoStat(val)));
+                        sep(bt, Core.bundle.format("bullet.reload", Strings.signedMultStat(type.reloadMultiplier)));
                     }
 
-                    if(type.knockback > 0){
-                        sep(bt, Core.bundle.format("bullet.knockback", Strings.autoFixed(type.knockback, 2)));
+                    if(type.knockback != 0f){
+                        sep(bt, Core.bundle.format("bullet.knockback", Strings.ammoStat(type.knockback, false)));
                     }
 
-                    if(type.healPercent > 0f){
-                        sep(bt, Core.bundle.format("bullet.healpercent", Strings.autoFixed(type.healPercent, 2)));
-                    }
-
-                    if(type.healAmount > 0f){
-                        sep(bt, Core.bundle.format("bullet.healamount", Strings.autoFixed(type.healAmount, 2)));
-                    }
+                    sep(bt, Strings.joinEntries(() -> type.healPercent > 0f, () -> type.healAmount > 0f,
+                    Core.bundle.format("bullet.blockhealpercent", Strings.autoFixed(type.healPercent, 2)),
+                    Core.bundle.format("bullet.blockhealamount", Strings.autoFixed(type.healAmount, 2))));
 
                     if(type.pierce || type.pierceCap != -1){
                         sep(bt, type.pierceCap == -1 ? "@bullet.infinitepierce" : Core.bundle.format("bullet.pierce", type.pierceCap));
                     }
 
-                    if(type.incendAmount > 0){
-                        sep(bt, "@bullet.incendiary");
+                    if(type.homingArcRadius > 0f){
+                        sep(bt, "@bullet.archoming");
+                    }else if(type.homingPower > 0.0001f){
+                        if(type.homingPower < 0.05f) sep(bt, "@bullet.weakhoming");
+                        else if(type.homingPower < 0.15f) sep(bt, "@bullet.mediumhoming");
+                        else sep(bt, "@bullet.stronghoming");
                     }
 
-                    if(type.homingPower > 0.01f){
-                        sep(bt, "@bullet.homing");
+                    if(type.followAimSpeed > 0f){
+                        sep(bt, "@bullet.followaim");
                     }
 
-                    // Showing the correct value for lightning damage is annoyinh
+                    if(type.maxRicochetAngle > 0f){
+                        if(type.maxRicochetPierce < 0 || type.maxRicochetPierce > type.minRicochetPierce){
+                            if(type.maxRicochetAngle < 30f) sep(bt, "@bullet.weakricochet");
+                            else if(type.maxRicochetAngle < 90f) sep(bt, "@bullet.mediumricochet");
+                            else sep(bt, "@bullet.strongricochet");
+                        }
+                        if(type.minRicochetPierce <= 0) sep(bt, "@bullet.snapping");
+                    }
+
+                    //showing the correct value for lightning damage is annoying
                     if(type.lightning > 0){
-                        sep(bt, Core.bundle.format(
-                        "bullet.lightning",
-                        type.lightning,
-                        type.lightningDamage < 0 ? type.damage : type.lightningDamage
-                        ));
+                        sep(bt, Core.bundle.format("bullet.lightning", type.lightning, type.lightningDamage < 0 ? type.damage : type.lightningDamage));
                     }
 
                     if(type instanceof LaserBulletType b && b.lightningSpacing > 0){
@@ -837,7 +978,7 @@ public class StatValues{
                             sep(bt, Core.bundle.format("bullet.empboost", Strings.autoFixed(b.timeIncrease * 100f, 2),
                             Strings.autoFixed(b.timeDuration / 60f, 1)) + " " + StatUnit.seconds.localized());
                         }
-                        if(b.timeDuration > 0f && b.powerSclDecrease < 1f){
+                        if(b.timeDuration > 0f && b.powerSclDecrease != 1f){
                             sep(bt, Core.bundle.format("bullet.empslowdown",
                             (b.powerSclDecrease < 1f ? "[negstat]" : "") + Strings.autoFixed((b.powerSclDecrease - 1f) * 100f, 2),
                             Strings.autoFixed(b.timeDuration / 60f, 1)) + " " + StatUnit.seconds.localized());
@@ -846,8 +987,7 @@ public class StatValues{
                             sep(bt, Core.bundle.format("bullet.empdamage", Strings.autoFixed(b.powerDamageScl * 100f, 2)));
                         }
                         if(b.hitUnits){
-                            sep(bt, Core.bundle.format("bullet.empunitdamage",
-                            (b.unitDamageScl < 1f ? "[negstat]" : "") + Strings.autoFixed(b.unitDamageScl * 100f, 2)));
+                            sep(bt, Core.bundle.format("bullet.empunitdamage", Strings.signedMultStat(b.unitDamageScl)));
                         }
                     }
 
@@ -857,28 +997,19 @@ public class StatValues{
 
                     if(!type.pierceArmor){
                         if(type.armorMultiplier != 1f){
-                            if(type.armorMultiplier > 1f){
-                                sep(bt, Core.bundle.format("bullet.armorweakness", (type.armorMultiplier)));
-                            }else if(Mathf.sign(type.armorMultiplier) == 1){
-                                sep(bt, Core.bundle.format("bullet.partialarmorpierce", (int)((1 - type.armorMultiplier) * 100)));
-                            }else{
-                                sep(bt, Core.bundle.format("bullet.antiarmor", (-type.armorMultiplier)));
-                            }
+                            if(type.armorMultiplier > 1f) sep(bt, Core.bundle.format("bullet.armorweakness", (type.armorMultiplier)));
+                            else if(Mathf.sign(type.armorMultiplier) == 1) sep(bt, Core.bundle.format("bullet.partialarmorpierce", (int)((1 - type.armorMultiplier) * 100)));
+                            else sep(bt, Core.bundle.format("bullet.antiarmor", (-type.armorMultiplier)));
                         }
-
                         if(type.blockArmorMultiplier != 1f){
-                            if(type.blockArmorMultiplier > 1f){
-                                sep(bt, Core.bundle.format("bullet.blockarmorweakness", (type.blockArmorMultiplier)));
-                            }else if(Mathf.sign(type.blockArmorMultiplier) == 1){
-                                sep(bt, Core.bundle.format("bullet.blockpartialarmorpierce", (int)((1 - type.blockArmorMultiplier) * 100)));
-                            }else{
-                                sep(bt, Core.bundle.format("bullet.blockantiarmor", (-type.blockArmorMultiplier)));
-                            }
+                            if(type.blockArmorMultiplier > 1f) sep(bt, Core.bundle.format("bullet.blockarmorweakness", (type.blockArmorMultiplier)));
+                            else if(Mathf.sign(type.blockArmorMultiplier) == 1) sep(bt, Core.bundle.format("bullet.blockpartialarmorpierce", (int)((1 - type.blockArmorMultiplier) * 100)));
+                            else sep(bt, Core.bundle.format("bullet.blockantiarmor", (-type.blockArmorMultiplier)));
                         }
                     }
 
-                    if(type.maxDamageFraction > 0){
-                        sep(bt, Core.bundle.format("bullet.maxdamagefraction", (int)(type.maxDamageFraction * 100)));
+                    if(type.incendAmount > 0){
+                        sep(bt, "@bullet.incendiary");
                     }
 
                     if(type.suppressionRange > 0){
@@ -887,16 +1018,22 @@ public class StatValues{
 
                     // It is redundant to show the status effect if it can't be applied
                     if(type.status != StatusEffects.none && type.statusChance > 0f){
-                        sep(bt, statusText(type.status, type.statusDuration, type.statusChance))
-                        .with(c -> withTooltip(c, type.status));
+                        sep(bt, statusText(type.status, type.statusDuration, type.statusChance)).with(c -> withTooltip(c, type.status));
                     }
 
-                    if(!type.targetMissiles){
-                        sep(bt, "@bullet.notargetsmissiles");
+                    sep(bt, Strings.joinEntries(() -> !type.targetMissiles, () -> !type.targetBlocks, "@bullet.notargetsmissiles", "@bullet.notargetsbuildings"));
+
+                    Sortf unitSort;
+                    if(type.unitSort != null){
+                        unitSort = type.unitSort;
+                    }else if(turret != null){
+                        unitSort = turret.unitSort;
+                    }else{
+                        unitSort = null;
                     }
 
-                    if(!type.targetBlocks){
-                        sep(bt, "@bullet.notargetsbuildings");
+                    if(unitSort != null && (turret == null || turret.notBulletUnitSort())){
+                        sep(bt, "[stat]" + unitSort(unitSort) + " [lightgray]" + Stat.targetPriority.localized().toLowerCase());
                     }
 
                     if(type.intervalBullet != null){
@@ -962,36 +1099,32 @@ public class StatValues{
     }
 
     /** Adds an info table with an icon and description key from the bundle */
-    private static Cell<?> tableInfo(Table table, String key){
+    public static Cell<?> tableInfo(Table table, String key){
         if(!Core.bundle.has(key)) return null;
         return table.table(t -> {
-            if(!Vars.headless) t.image(Icon.info.getRegion()).size(20).color(Color.lightGray).scaling(Scaling.fit).padRight(8).padLeft(12);
+            if(!headless) t.image(Icon.info.getRegion()).size(20).color(Color.lightGray).scaling(Scaling.fit).padRight(8).padLeft(12);
             t.add("[lightgray]" + Core.bundle.get(key)).padBottom(10f);
         });
     }
 
     /** Adds a note under a value */
-    private static Cell<?> note(Table table, String text){
+    public static Cell<?> note(Table table, String text){
+        return note(table, text, Pal.stat);
+    }
+
+    public static Cell<?> note(Table table, String text, Color color){
         table.row();
         return table.table(t -> {
-            if(!Vars.headless) t.image(Icon.arrowNoteSmall.getRegion()).size(15).color(Pal.stat).scaling(Scaling.fit).padRight(6).padLeft(12);
+            if(!headless) t.image(Icon.arrowNoteSmall.getRegion()).size(15).color(color).scaling(Scaling.fit).padRight(6).padLeft(12);
             t.add(text);
         });
     }
 
     //for AmmoListValue
     private static Cell<?> sep(Table table, String text){
+        if(text == null || text.isEmpty()) return null;
         table.row();
         return table.add(text);
-    }
-
-    //for AmmoListValue
-    private static String ammoStat(float val){
-        return (val > 0 ? "[stat]+" : "[negstat]") + Strings.autoFixed(val, 1);
-    }
-
-    private static String multStat(float val){
-        return (val >= 1 ? "[stat]" : "[negstat]") + Strings.autoFixed(val, 2);
     }
 
     private static TextureRegion icon(UnlockableContent t){
