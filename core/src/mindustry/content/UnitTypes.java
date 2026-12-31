@@ -2684,14 +2684,13 @@ public class UnitTypes{
             tankMoveVolume *= 0.32f;
             tankMoveSound = Sounds.tankMoveSmall;
 
-            weapons.add(new Weapon("stell-weapon"){{
+            weapons.add(new TankWeapon("stell-weapon"){{
                 shootSound = Sounds.shootStell;
                 layerOffset = 0.0001f;
                 reload = 50f;
                 shootY = 4.5f;
                 recoil = 1f;
                 rotate = true;
-                rotateSpeedMoveAdd = true;
                 rotateSpeed = 2.2f;
                 mirror = false;
                 x = 0f;
@@ -2732,14 +2731,13 @@ public class UnitTypes{
             tankMoveVolume *= 0.55f;
             tankMoveSound = Sounds.tankMove;
 
-            weapons.add(new Weapon("locus-weapon"){{
+            weapons.add(new TankWeapon("locus-weapon"){{
                 shootSound = Sounds.shootLocus;
                 layerOffset = 0.0001f;
                 reload = 18f;
                 shootY = 10f;
                 recoil = 1f;
                 rotate = true;
-                rotateSpeedMoveAdd = true;
                 rotateSpeed = 1.4f;
                 mirror = false;
                 shootCone = 2f;
@@ -2816,14 +2814,13 @@ public class UnitTypes{
             crushFragile = true;
             researchCostMultiplier = 0f;
 
-            weapons.add(new Weapon("precept-weapon"){{
+            weapons.add(new TankWeapon("precept-weapon"){{
                 shootSound = Sounds.explosionDull;
                 layerOffset = 0.0001f;
                 reload = 80f;
                 shootY = 16f;
                 recoil = 3f;
                 rotate = true;
-                rotateSpeedMoveAdd = true;
                 rotateSpeed = 1.625f;
                 mirror = false;
                 shootCone = 2f;
@@ -2890,6 +2887,7 @@ public class UnitTypes{
             immunities.addAll(StatusEffects.burning, StatusEffects.melting);
             crushFragile = true;
             treadRects = new Rect[]{new Rect(22 - 154f/2f, 16 - 154f/2f, 28, 130)};
+            sideArmor[0] = 12f;
 
             tankMoveVolume *= 1.25f;
             tankMoveSound = Sounds.tankMoveHeavy;
@@ -2901,15 +2899,14 @@ public class UnitTypes{
                 minHealth = 0.3f;
             }});
 
-            weapons.add(new Weapon("vanquish-weapon"){{
+            float movePartX = 2.2f, startPartX = 2.25f, weaponOffset = 0.01f;
+            weapons.add(new TankWeapon("vanquish-weapon"){{
                 shootSound = Sounds.shootTank;
-                layerOffset = 0.01f;
-                reload = 80f;
+                layerOffset = weaponOffset;
+                reload = 90f;
                 shootY = 71f / 4f;
-                shake = 5f;
-                recoil = 4f;
+                shake = recoil = 5f;
                 rotate = true;
-                rotateSpeedMoveAdd = true;
                 rotateSpeed = 1f;
                 mirror = false;
                 x = 0f;
@@ -2917,74 +2914,297 @@ public class UnitTypes{
                 shadow = 28f;
                 heatColor = Color.valueOf("f9350f");
                 cooldownTime = 80f;
+                switchIndex = 0;
+                switchDelay = 1.2f * 60f;
+                maxSwitchRange = 115f;
 
-                bullet = new BasicBulletType(8f, 150f){{
+                shoot = new ShootSpread(4, 13f){{
+                    shotDelay = 4f;
+                }};
+                inaccuracy = 6f;
+                velocityRnd = 0.15f;
+
+                bullet = new BasicBulletType(8.5f, 45f){{
                     sprite = "missile-large";
-                    width = 9.5f;
-                    height = 18f;
-                    lifetime = 16f;
-                    hitSize = 6f;
-                    shootEffect = Fx.shootTitan;
-                    smokeEffect = Fx.shootSmokeTitan;
+                    width = 12f;
+                    height = 19f;
+                    lifetime = 2f;
+                    hitSize = 7f;
+                    rangeOverride = maxSwitchRange;
+
+                    hitColor = backColor = trailColor = Color.valueOf("feb380");
+                    shootEffect = new MultiEffect(Fx.shootTitan, Fx.colorSparkBig);
+                    smokeEffect = new MultiEffect(Fx.shootSmokeTitan, Fx.shootSmokeDisperse, Fx.shootBigSmoke);
+                    hitEffect = despawnEffect = new MultiEffect(Fx.blastExplosion, Fx.hitBulletColor, new WaveEffect(){{
+                        colorTo = hitColor;
+                        sizeTo = 28f;
+                        lifetime = 14f;
+                        strokeFrom = 3f;
+                    }});
+
                     pierceCap = 2;
                     pierce = true;
                     pierceBuilding = true;
+                    despawnHit = false;
 
-                    hitColor = backColor = trailColor = Color.valueOf("feb380");
                     frontColor = Color.white;
-                    trailWidth = 3.1f;
-                    trailLength = 8;
-                    hitEffect = despawnEffect = Fx.blastExplosion;
-                    splashDamageRadius = 20f;
-                    splashDamage = 50f;
-                    maxRange = 190f;
+                    trailWidth = 3.3f;
+                    trailLength = 9;
+                    trailEffect = Fx.missileTrail;
+                    trailInterval = 3f;
 
-                    fragOnHit = false;
-                    pierceFragCap = 1;
-                    fragRandomSpread = 0f;
-                    fragSpread = 10f;
+                    splashDamageRadius = 22f;
+                    splashDamage = 35f;
+
+                    pierceFragCap = 2;
+                    fragRandomSpread = 15f;
+                    fragSpread = 12f;
+                    fragBullets = 6;
+                    fragVelocityMin = 0.8f;
+                    fragVelocityMax = 1.25f;
+                    despawnSound = Sounds.explosionDull;
+
+                    fragBullet = new BasicBulletType(13f, 30f){{
+                        sprite = "missile-large";
+                        width = 8f;
+                        height = 16f;
+                        lifetime = 6.5f;
+                        armorMultiplier = 0.3f;
+                        lifeScaleRandMin = 0.3f;
+                        velocityScaleRandMin = 0.9f;
+                        velocityScaleRandMax = 1.2f;
+                        heightMin = widthMin = 0.6f;
+                        widthMax = 1.3f;
+                        heightMax = 1.2f;
+                        hitColor = backColor = trailColor = Color.valueOf("feb380");
+                        frontColor = Color.white;
+                        trailWidth = 2.8f;
+                        trailLength = 6;
+                        trailEffect = Fx.missileTrail;
+                        trailInterval = 4f;
+
+                        hitEffect = despawnEffect = new MultiEffect(Fx.hitBulletSmall, Fx.blastExplosion);
+
+                        splashDamageRadius = 2f * 8f;
+                        splashDamage = 18f;
+                    }};
+                }};
+
+                //separate barrels
+                parts.add(
+                new RegionPart("-blade"){{
+                    switchPart = mirror = outline = true;
+                    progress = PartProgress.switchProgress;
+                    layerOffset = weaponOffset;
+                    moveX = movePartX;
+                    x = startPartX;
+                }}, new RegionPart(){{
+                    name = "vanquish-rail-weapon-segment";
+                    switchPart = mirror = outline = true;
+                    progress = PartProgress.switchProgress;
+                    layerOffset = weaponOffset - 0.001f;
+                    moveX = movePartX;
+                    moveY = -6f - 0.5f;
+                    y = 0.5f;
+                    x = startPartX + 1.25f;
+                    colorTo = Color.clear.cpy().a(0);
+                }}, new RegionPart(){{
+                    name = "vanquish-rail-weapon-seam";
+                    switchPart = mirror = outline = true;
+                    progress = PartProgress.switchProgress;
+                    layerOffset = weaponOffset - 0.00015f;
+                    moveX = movePartX - 0.1f;
+                    x = startPartX;
+                }}, new RegionPart(){{
+                    name = "vanquish-rail-weapon-tip";
+                    switchPart = mirror = outline = true;
+                    progress = PartProgress.switchProgress;
+                    layerOffset = weaponOffset - 0.0001f;
+                    moveX = movePartX;
+                    moveY = 0.5f;
+                    x = startPartX;
+                }});
+                parts.add(
+                new RegionPart(){{
+                    name = "vanquish-rail-weapon-cap";
+                    switchPart = outline = true;
+                    progress = PartProgress.switchProgress;
+                    layerOffset = weaponOffset - 0.0001f;
+                    moveY = -16f;
+                }}, new RegionPart("-base"){{
+                    switchPart = outline = true;
+                    progress = PartProgress.switchProgress;
+                    layerOffset = weaponOffset + 0.0001f;
+                }});
+            }},
+
+            new TankWeapon("vanquish-rail-weapon"){{
+                shootSound = Sounds.mediumRailgun;
+                layerOffset = weaponOffset;
+                cooldownTime = reload = 280f;
+                shake = 5f;
+                recoil = 6f;
+                rotate = true;
+                rotateSpeed = 1f;
+                shootCone = 0f;
+                mirror = false;
+                x = y = 0f;
+                shadow = 28f;
+                heatColor = Color.valueOf("f9350f");
+
+                switchIndex = 0;
+                switchDelay = 1.2f * 60f;
+                minSwitchRange = 115f;
+
+                bullet = new RailBulletType(){{
+                    length = 310f;
+                    damage = 300f;
+                    splashDamageRadius = 32f;
+                    splashDamage = 80f;
+                    lifetime = 18f;
+                    hitSize = 6f;
+                    pierceCap = 1;
+                    pierce = false;
+                    pierceBuilding = true;
+                    hitColor = Color.valueOf("feb380");
+                    pointEffectSpace = 1f;
+                    knockback = -20f;
+
+                    pointEffect = new ParticleEffect(){{
+                        colorTo = colorFrom = Color.valueOf("feb380");
+                        line = cap = true;
+                        particles = 1;
+                        cone = length = 0f;
+                        baseLength = 2f;
+                        lifetime = Mathf.random(25f, 50f);
+                        strokeFrom = Mathf.random(2f, 6f);
+                        strokeTo = 0f;
+                        lenFrom = lenTo = 4f;
+                    }};
+
+                    shootEffect = Fx.shootTitan;
+                    smokeEffect = new ParticleEffect(){{
+                        colorTo = colorFrom = Color.valueOf("fea480");
+                        particles = Mathf.random(4, 10);
+                        length = Mathf.random(30f, 50f);
+                        lifetime = 35f;
+                        lenFrom = Mathf.random(7f, 14f);
+                        lenTo = strokeTo = 0f;
+                        strokeFrom = 2f;
+                        cone = 10f;
+                        line = true;
+                        interp = Interp.pow2Out;
+                        sizeInterp = Interp.pow2In;
+                    }};
+
+                    hitEffect = endEffect = new ParticleEffect(){{
+                        colorTo = Color.valueOf("feb380");
+                        particles = 8;
+                        length = 60f;
+                        lifetime = 30f;
+                        lenFrom = 10f;
+                        lenTo = strokeTo = 0f;
+                        strokeFrom = 2f;
+                        cone = 40f;
+                        line = true;
+                        interp = Interp.pow2Out;
+                        sizeInterp = Interp.pow2In;
+                    }};
+
+                    fragRandomSpread = 5f;
+                    fragSpread = 5f;
                     fragBullets = 5;
                     fragVelocityMin = 1f;
                     despawnSound = Sounds.explosionDull;
 
-                    fragBullet = new BasicBulletType(8f, 35f){{
+                    fragBullet = new BasicBulletType(12f, 35f){{
                         sprite = "missile-large";
+                        pierce = true;
+                        pierceBuilding = true;
+                        splashDamageRadius = 20f;
+                        splashDamage = 15f;
+                        pierceCap = 2;
+                        weaveMag = 10f;
                         width = 8f;
-                        height = 16f;
-                        lifetime = 10f;
+                        height = 12f;
+                        lifetime = 5f;
+                        lifeScaleRandMax = 1.2f;
+                        lifeScaleRandMin = 0.8f;
                         hitSize = 4f;
                         hitColor = backColor = trailColor = Color.valueOf("feb380");
                         frontColor = Color.white;
                         trailWidth = 2.8f;
                         trailLength = 6;
                         hitEffect = despawnEffect = Fx.blastExplosion;
-                        splashDamageRadius = 10f;
-                        splashDamage = 20f;
                     }};
                 }};
+
+                //merge barrels
+                parts.add(
+                new RegionPart("-blade"){{
+                    switchPart = mirror = outline = true;
+                    progress = PartProgress.switchProgress;
+                    layerOffset = weaponOffset;
+                    moveX = -movePartX;
+                    x = startPartX + movePartX;
+                }}, new RegionPart("-segment"){{
+                    switchPart = mirror = outline = true;
+                    progress = PartProgress.switchProgress;
+                    layerOffset = weaponOffset - 0.001f;
+                    moveX = -movePartX + 1.125f;
+                    moveY = 6f + 0.15f;
+                    y = -6f;
+                    x = startPartX + movePartX + 1.125f;
+                }}, new RegionPart("-seam"){{
+                    switchPart = mirror = outline = true;
+                    progress = PartProgress.switchProgress;
+                    layerOffset = weaponOffset - 0.00015f;
+                    moveX = -movePartX + 0.15f;
+                    x = startPartX + movePartX;
+                }}, new RegionPart("-tip"){{
+                    switchPart = mirror = outline = true;
+                    progress = PartProgress.switchProgress;
+                    layerOffset = weaponOffset - 0.0001f;
+                    moveX = -movePartX;
+                    moveY = -0.5f;
+                    x = startPartX + movePartX;
+                }});
+                parts.add(
+                new RegionPart("-cap"){{
+                    switchPart = outline = true;
+                    progress = PartProgress.switchProgress;
+                    layerOffset = weaponOffset - 0.0001f;
+                    moveY = 16f;
+                    y = -16f;
+                }}, new RegionPart("-base"){{
+                    switchPart = outline = true;
+                    progress = PartProgress.switchProgress;
+                    layerOffset = weaponOffset + 0.0001f;
+                }});
             }});
 
             int i = 0;
             for(float f : new float[]{34f / 4f, -36f / 4f}){
                 int fi = i ++;
-                weapons.add(new Weapon("vanquish-point-weapon"){{
+                weapons.add(new TankWeapon("vanquish-point-weapon"){{
                     reload = 22 + fi * 5;
                     x = 48f / 4f;
                     y = f;
                     shootY = 5.5f;
                     recoil = 2f;
                     rotate = true;
-                    rotateSpeedMoveAdd = true;
                     rotateSpeed = 2f;
                     shootSound = Sounds.shootStell;
 
-                    bullet = new BasicBulletType(12f, 50f){{
+                    bullet = new BasicBulletType(10f, 50f){{
                         sprite = "missile-large";
                         width = 6.5f;
                         height = 11f;
+                        heightMin = widthMin = 0.8f;
+                        widthMax = 1.1f;
                         shrinkY = 0f;
                         shrinkX = 0.2f;
-                        lifetime = 15f;
+                        lifetime = 22.5f*8f/10f;
                         shootEffect = Fx.sparkShoot;
                         smokeEffect = Fx.shootBigSmoke;
                         hitColor = backColor = trailColor = Color.valueOf("feb380");
@@ -3016,7 +3236,7 @@ public class UnitTypes{
             float xo = 231f/2f, yo = 231f/2f;
             treadRects = new Rect[]{new Rect(27 - xo, 152 - yo, 56, 73), new Rect(24 - xo, 51 - 9 - yo, 29, 17), new Rect(59 - xo, 18 - 9 - yo, 39, 19)};
 
-            weapons.add(new Weapon("conquer-weapon"){{
+            weapons.add(new TankWeapon("conquer-weapon"){{
                 shootSound = Sounds.shootConquer;
                 layerOffset = 0.1f;
                 reload = 100f;
@@ -3024,7 +3244,6 @@ public class UnitTypes{
                 shake = 5f;
                 recoil = 5f;
                 rotate = true;
-                rotateSpeedMoveAdd = true;
                 rotateSpeed = 0.6f;
                 mirror = false;
                 x = 0f;

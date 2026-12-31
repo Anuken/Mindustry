@@ -58,7 +58,6 @@ abstract class UnitComp implements Healthc, Physicsc, Hitboxc, Statusc, Teamc, I
     transient String lastCommanded;
     transient float shadowAlpha = -1f, healTime;
     transient int lastFogPos;
-    transient float lastRotation = -1f;
     /** Only used in suicide units */
     transient boolean hasTarget;
     private transient float resupplyTime = Mathf.random(10f);
@@ -147,7 +146,6 @@ abstract class UnitComp implements Healthc, Physicsc, Hitboxc, Statusc, Teamc, I
         moveAt(Tmp.v2.trns(rotation, vec.len()));
 
         if(!vec.isZero()){
-            lastRotation = rotation;
             rotation = Angles.moveToward(rotation, vec.angle(), type.rotateSpeed * Time.delta * speedMultiplier);
         }
     }
@@ -488,7 +486,6 @@ abstract class UnitComp implements Healthc, Physicsc, Hitboxc, Statusc, Teamc, I
     }
 
     public void lookAt(float angle){
-        lastRotation = rotation;
         rotation = Angles.moveToward(rotation, angle, type.rotateSpeed * Time.delta * speedMultiplier() * rotateSpeedMultiplier());
     }
 
@@ -910,6 +907,8 @@ abstract class UnitComp implements Healthc, Physicsc, Hitboxc, Statusc, Teamc, I
         }
 
         for(WeaponMount mount : mounts){
+            if(!mount.enabled()) continue;
+
             if(mount.weapon.shootOnDeath && !(mount.weapon.bullet.killShooter && mount.totalShots > 0)){
                 if(mount.weapon.shootOnDeathEffect != null && !hasTarget){
                     mount.allowShootEffects = false;

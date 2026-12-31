@@ -28,6 +28,8 @@ public class MineWeapon extends Weapon{
 
     @Override
     public void update(Unit unit, WeaponMount mount){
+        if(!mount.enabled()) return;
+
         mount.shoot = false;
         mount.rotate = true;
 
@@ -47,6 +49,8 @@ public class MineWeapon extends Weapon{
 
     @Override
     public void draw(Unit unit, WeaponMount mount){
+        if(!mount.enabled()) return;
+
         super.draw(unit, mount);
 
         if(unit.mining()){

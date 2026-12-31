@@ -156,7 +156,7 @@ public class BulletType extends Content implements Cloneable{
     public boolean hittable = true;
     /** Whether this bullet can be reflected. */
     public boolean reflectable = true;
-    /** Whether this projectile/rail/laser can be absorbed by shields. */
+    /** Whether this projectile/rail/laser can be absorbed or affected by shields/unit side armor. */
     public boolean absorbable = true;
     /** If true, the angle param in create is ignored. */
     public boolean ignoreSpawnAngle = false;
@@ -340,7 +340,7 @@ public class BulletType extends Content implements Cloneable{
     /** Speed at which bullet rotates to follow cursor. <= 0 to disable. */
     public float followAimSpeed = 0f;
 
-    /** Maximum half angle at which this bullet will retarget (change angle) towards its next target. Only effective if pierce = true. */
+    /** Maximum half angle at which this bullet will retarget (change angle) towards its next target. */
     public float maxRicochetAngle = -1f;
     /** Multiplier on bullet speed upon ricocheting. Affects lifetime proportionally. Does not stack. */
     public float ricochetSpeed = 1f;
@@ -348,6 +348,8 @@ public class BulletType extends Content implements Cloneable{
     public float ricochetLife = 1.15f;
     /** Range for checking targets to ricochet onto. Accounts for remaining bullet range by default. */
     public float ricochetRange = -1f;
+    /** Number of pierced targets needed for ricochet to apply. <0 for unlimited */
+    public int minRicochetPierce = 1, maxRicochetPierce = -1;
     /** Whether the ricochet predicts unit movement. */
     public boolean predictRicochet = true;
     /** Minimum angle difference for ricochetEffect to show up. */
@@ -537,8 +539,32 @@ public class BulletType extends Content implements Cloneable{
                 float result = Math.max(Math.min(h.health(), damage), 0);
                 o.heal(result * lifesteal);
             }
+
+            int side = -1;
+            if(entity instanceof Unit u && absorbable && u.type.hasSideArmor()){
+                float dx = (b.hitX == 0 ? b.x : b.hitX) - u.x, dy = (b.hitY == 0 ? b.y : b.hitY) - u.y;
+
+                if(Mathf.zero(dx) && Mathf.zero(dy)){ //point is directly in the center
+                    dx = -Angles.trnsx(b.rotation(), 1f);
+                    dy = -Angles.trnsy(b.rotation(), 1f);
+                }
+
+                //pick closest
+                float half = Math.max(u.hitSize * 0.5f, 0.0001f), rot = u.rotation - 90f;
+                float nx = (dx * Mathf.cosDeg(rot) + dy * Mathf.sinDeg(rot)) / half;
+                float ny = (-dx * Mathf.sinDeg(rot) + dy * Mathf.cosDeg(rot)) / half;
+                if(Math.abs(nx) >= Math.abs(ny)){
+                    side = nx >= 0f ? 1 : 3;
+                }else{
+                    side = ny >= 0f ? 0 : 2;
+                }
+            }
+
             if(pierceArmor){
                 h.damagePierce(damage);
+            }else if(side >= 0 && entity instanceof Shieldc s){ //cursed, perhaps better than method overload spam?
+                if(armorMultiplier != 1) s.damageArmorMult(damage, armorMultiplier, side);
+                else s.damage(damage, side);
             }else if(armorMultiplier != 1){
                 h.damageArmorMult(damage, armorMultiplier);
             }else{
@@ -790,13 +816,15 @@ public class BulletType extends Content implements Cloneable{
 
         float hPower = homingPower * Time.delta * 50f;
         if(homingArcRadius > 0){
-            if(b.arcTarget == null){
+            float bulletVel = b.vel.len();
+            float homingDst = homingArcRadius * 2f + bulletVel;
+            if(b.arcTarget == null || !b.within(b.arcTarget, homingDst + 8f)){ //FIXME Why doesn't this work?? Bullet can fail to find new targets, arcTarget not null
                 b.arcRemaining = b.arcRad = 0;
-                b.arcTarget = b.homingTarget(homingArcRadius * 2f + b.vel.len());
+                b.arcTarget = b.homingTarget(homingDst);
             }
             if(b.arcTarget != null){
                 //prediction fails when a target is right next to the bullet
-                Vec2 predict = Predict.intercept(b, b.arcTarget, b.dst(b.arcTarget) > homingArcRadius + 8f, b.vel.len());
+                Vec2 predict = Predict.intercept(b, b.arcTarget, b.dst2(b.arcTarget) > homingArcRadius + 8f, bulletVel);
                 b.aimX = predict.x;
                 b.aimY = predict.y;
 
@@ -805,20 +833,20 @@ public class BulletType extends Content implements Cloneable{
 
                 //start arching
                 if(b.arcRemaining == 0 && b.within(predict.x, predict.y, homingArcRadius * (arcAngle > 180f ? 1f : 1f - Mathf.cosDeg(arcAngle)))){
-                    float targetDst = b.dst(predict.x, predict.y);
+                    float predictDst = b.dst(predict.x, predict.y);
                     b.arcRemaining = arcAngle;
-                    b.arcRad = Mathf.clamp(homingArcRadius, 0.001f, targetDst - 8f); //cap distance when up close
+                    b.arcRad = Mathf.clamp(homingArcRadius, 0.001f, predictDst - 8f); //cap distance when up close
 
                     //extend lifetime
-                    if(b.vel.len() > 0.001f) b.lifetime += homingArcLife * Math.max(0f, b.arcRad * arcAngle * Mathf.degRad - targetDst) / b.vel.len();
-                    b.vel.setAngle(b.angleTo(predict.x, predict.y) - side * 90f + side * b.vel.len() * Time.delta / b.arcRad * Mathf.radDeg / 2f);
+                    if(bulletVel > 0.001f) b.lifetime += homingArcLife * Math.max(0f, b.arcRad * arcAngle * Mathf.degRad - predictDst) / bulletVel;
+                    b.vel.setAngle(b.angleTo(predict.x, predict.y) - side * 90f + side * bulletVel * Time.delta / b.arcRad * Mathf.radDeg / 2f);
                 }
 
                 if(b.arcRemaining > 0){
-                    float step = Math.min(b.vel.len() * Time.delta / b.arcRad * Mathf.radDeg, b.arcRemaining);
+                    float step = Math.min(bulletVel * Time.delta / b.arcRad * Mathf.radDeg, b.arcRemaining);
                     b.vel.rotate(side * step);
 
-                    if((b.arcRemaining -= step) <= 0f){ //instant rotation
+                    if((b.arcRemaining -= step) <= 0f){ //instant rotation, arc has finished
                         b.arcRemaining = -1f;
                         float angle = Angles.angle(b.x, b.y, predict.x, predict.y);
                         b.rotation(angle);
@@ -848,7 +876,7 @@ public class BulletType extends Content implements Cloneable{
             e -> !b.hasCollided(e.id()) && Angles.within(b.rotation(), Angles.angle(b.x, b.y, e.x, e.y), maxRicochetAngle),
             t -> !b.hasCollided(t.id) && Angles.within(b.rotation(), Angles.angle(b.x, b.y, t.x, t.y), maxRicochetAngle));
 
-        if(target != null){
+        if(target != null && (minRicochetPierce < 0 || b.collided.size >= minRicochetPierce) && (maxRicochetPierce < 0 || b.collided.size <= maxRicochetPierce)){
             float tx = target.x(), ty = target.y();
 
             if(predictRicochet && speed >= 0.01f){
@@ -864,7 +892,7 @@ public class BulletType extends Content implements Cloneable{
             b.rotation(newAngle);
             b.vel.setAngle(newAngle);
 
-            if(b.collided.size == 1){
+            if(b.collided.size == minRicochetPierce){
                 float len = b.vel.len();
                 b.vel.scl(ricochetSpeed);
                 float newLen = b.vel.len();
@@ -1097,6 +1125,9 @@ public class BulletType extends Content implements Cloneable{
                 if(newLen > 0f) bullet.lifetime *= Math.min(1f, len / newLen);
             }
         }
+
+        if(maxRicochetAngle > 0f && minRicochetPierce <= 0) updateRicochet(bullet);
+
         return bullet;
     }
 

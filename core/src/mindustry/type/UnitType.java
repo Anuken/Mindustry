@@ -41,6 +41,7 @@ import static mindustry.Vars.getPlanet;
 
 public class UnitType extends UnlockableContent implements LogicSenseable{
     public static final float shadowTX = -12, shadowTY = -13;
+    public static final int sideTop = 0, sideRight = 1, sideBottom = 2, sideLeft = 3;
     private static final Vec2 legOffset = new Vec2();
     private static final Seq<UnitStance> tmpStances = new Seq<>();
 
@@ -82,9 +83,11 @@ public class UnitType extends UnlockableContent implements LogicSenseable{
     /** raw health amount */
     health = 200f,
     /** incoming damage is reduced by this amount */
-    armor = 0f,
+    armor = 0f;
+    /** additional armor per side; top, right, bottom, left. */
+    public float[] sideArmor = {0f, 0f, 0f, 0f};
     /** minimum range of any weapon; used for approaching targets. can be overridden by setting a value > 0. */
-    range = -1,
+    public float range = -1,
     /** maximum range of any weapon */
     maxRange = -1f,
     /** range at which this unit can mine ores */
@@ -819,7 +822,17 @@ public class UnitType extends UnlockableContent implements LogicSenseable{
     @Override
     public void setStats(Stats stats){
         stats.add(Stat.health, health);
-        stats.add(Stat.armor, armor);
+        stats.add(Stat.armor, t -> {
+            String[] sides = {"front", "right", "back", "left"};
+            StringBuilder text = new StringBuilder();
+            for(int i = 0; i < sideArmor.length; i++){
+                if(Mathf.zero(sideArmor[i])) continue;
+                if(text.length() > 0) text.append(", []");
+                text.append(StatValues.fixValue(armor + sideArmor[i])).append(" [lightgray]").append(Core.bundle.format("name.token." + sides[i]));
+            }
+            t.add(Strings.joinEntries(() -> armor > 0, () -> text.length() > 0, () -> StatValues.fixValue(armor),
+                () -> text + " " + Core.bundle.get("name.token.side") + " [white]" + Core.bundle.get("laccess.label.armor"), "[lightgray]  ~  []"));
+        });
         stats.add(Stat.speed, speed * 60f / tilesize, StatUnit.tilesSecond);
         stats.add(Stat.size, StatValues.squared(hitSize / tilesize, StatUnit.blocks));
         stats.add(Stat.itemCapacity, itemCapacity);
@@ -831,7 +844,7 @@ public class UnitType extends UnlockableContent implements LogicSenseable{
 
         if(legSplashDamage > 0 && legSplashRange > 0){
             stats.add(Stat.legSplashDamage, table -> {
-                table.add((Core.bundle.format("bullet.splashdamage", Strings.autoFixed(legSplashDamage, 2),
+                table.add((Core.bundle.format("bullet.splashdamage", StatValues.fixValue(legSplashDamage),
                     Strings.autoFixed(legSplashRange / tilesize, 2))).replace("[stat]", "[white]") + " " + StatUnit.perLeg.localized());
             });
         }
@@ -1008,6 +1021,8 @@ public class UnitType extends UnlockableContent implements LogicSenseable{
 
                 range = Math.min(range, weapon.range() - margin);
                 maxRange = Math.max(maxRange, weapon.range() - margin);
+                weapon.minSwitchRange = Mathf.clamp(weapon.minSwitchRange, 0, range);
+                if(weapon.maxSwitchRange < weapon.minSwitchRange) weapon.maxSwitchRange = maxRange;
             }
         }
 
@@ -1018,6 +1033,7 @@ public class UnitType extends UnlockableContent implements LogicSenseable{
                 if(!weapon.useAttackRange) continue;
 
                 maxRange = Math.max(maxRange, weapon.range() - margin);
+                if(weapon.maxSwitchRange < weapon.minSwitchRange) weapon.maxSwitchRange = maxRange;
             }
         }
 
@@ -1194,6 +1210,13 @@ public class UnitType extends UnlockableContent implements LogicSenseable{
         //if MissileAI accel formula ever changes integrate to get these 2 again
         if(life > missileAccelTime) return life + missileAccelTime * 2f / 3f;
         return Mathf.pow(3f * life * Mathf.sqr(missileAccelTime), 1f / 3f);
+    }
+
+    public boolean hasSideArmor(){
+        for(float i : sideArmor){
+            if(!Mathf.zero(i)) return true;
+        }
+        return false;
     }
 
     @CallSuper
@@ -1812,7 +1835,7 @@ public class UnitType extends UnlockableContent implements LogicSenseable{
 
                 WeaponMount mount = unit.mounts.length > part.weaponIndex ? unit.mounts[part.weaponIndex] : null;
                 if(mount != null){
-                    DrawPart.params.set(mount.warmup, mount.reload / mount.weapon.reload, mount.smoothReload, mount.heat, mount.recoil, mount.charge, unit.x, unit.y, unit.rotation).setUnit(unit);
+                    DrawPart.params.set(mount.warmup, mount.reload / mount.weapon.reload, mount.smoothReload, mount.heat, mount.recoil, mount.charge, unit.x, unit.y, unit.rotation).setUnit(unit).setSwitchProgress(mount.switchProgress);
                 }else{
                     DrawPart.params.set(0f, 0f, 0f, 0f, 0f, 0f, unit.x, unit.y, unit.rotation).setUnit(unit);
                 }

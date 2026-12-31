@@ -55,9 +55,10 @@ abstract class BulletComp implements Timedc, Damagec, Hitboxc, Teamc, Posc, Draw
     transient int frags;
 
     transient Posc stickyTarget;
-    transient Posc arcTarget;
+    transient @Nullable Posc arcTarget;
     transient float arcRemaining, arcRad;
     transient float stickyX, stickyY, stickyRotation, stickyRotationOffset;
+    transient float hitX, hitY;
 
     @Override
     public void getCollisions(Cons<QuadTree> consumer){
@@ -143,6 +144,8 @@ abstract class BulletComp implements Timedc, Damagec, Hitboxc, Teamc, Posc, Draw
                 arcTarget = null;
             }
 
+            hitX = x;
+            hitY = y;
             type.hitEntity(self(), other, other instanceof Healthc h ? h.health() : 0f);
         }
     }

@@ -30,6 +30,11 @@ abstract class ShieldComp implements Healthc, Posc{
         rawDamage(applyArmor(amount));
     }
 
+    /** Damage for the given side; top, right, bottom, left. */
+    public void damage(float amount, int side){
+        rawDamage(applyArmor(amount, 1f, side));
+    }
+
     @Replace
     @Override
     public void damagePierce(float amount, boolean withEffect){
@@ -53,12 +58,22 @@ abstract class ShieldComp implements Healthc, Posc{
         }
     }
 
+    /** Damage for the given side; top, right, bottom, left. */
+    public void damageArmorMult(float amount, float armorMult, int side){
+        rawDamage(applyArmor(amount, armorMult, side));
+    }
+
     protected float applyArmor(float amount){
         return applyArmor(amount, 1f);
     }
 
     protected float applyArmor(float amount, float armorMult){
-        return Damage.applyArmor(amount, (armorOverride >= 0f ? armorOverride : armor) * armorMultiplier * armorMult) / healthMultiplier / Vars.state.rules.unitHealth(team);
+        return applyArmor(amount, armorMult, -1);
+    }
+
+    protected float applyArmor(float amount, float armorMult, int side){
+        return Damage.applyArmor(amount, ((armorOverride >= 0f ? armorOverride : armor) + (type.sideArmor != null && side >= 0 && side < type.sideArmor.length ? type.sideArmor[side] : 0f))
+            * armorMultiplier * armorMult) / healthMultiplier / Vars.state.rules.unitHealth(team);
     }
 
     protected void rawDamage(float amount){

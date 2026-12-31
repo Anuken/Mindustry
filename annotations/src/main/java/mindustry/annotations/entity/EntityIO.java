@@ -243,7 +243,7 @@ public class EntityIO{
         }else if((serializer.writers.containsKey(type) || (network && serializer.netWriters.containsKey(type))) && write){
             st("$L(write, $L)", network ? serializer.getNetWriter(type, null) : serializer.writers.get(type), field);
         }else if(serializer.mutatorReaders.containsKey(type) && !write && !field.replace(" = ", "").contains(" ") && !field.isEmpty()){
-            st("$L$L(read, $L)", field, serializer.mutatorReaders.get(type), field.replace(" = ", ""));
+            st("$L$L(read, $L)", field, network && serializer.netReaders.containsKey(type) ? serializer.netReaders.get(type) : serializer.mutatorReaders.get(type), field.replace(" = ", ""));
         }else if((serializer.readers.containsKey(type) || (network && serializer.netReaders.containsKey(type))) && !write){
             st("$L$L(read)", field, network ? serializer.getNetReader(type, null) : serializer.readers.get(type));
         }else if(type.endsWith("[]")){ //it's a 1D array

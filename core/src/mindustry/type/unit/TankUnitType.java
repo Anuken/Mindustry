@@ -14,5 +14,4 @@ public class TankUnitType extends ErekirUnitType{
         envDisabled = Environments.none;
         speed = 0.8f;
     }
-
 }

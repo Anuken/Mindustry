@@ -156,6 +156,8 @@ public class RepairBeamWeapon extends Weapon{
 
     @Override
     public void update(Unit unit, WeaponMount mount){
+        if(!mount.enabled()) return;
+
         super.update(unit, mount);
 
         float
@@ -261,6 +263,8 @@ public class RepairBeamWeapon extends Weapon{
 
     @Override
     public void draw(Unit unit, WeaponMount mount){
+        if(!mount.enabled()) return;
+
         super.draw(unit, mount);
 
         HealBeamMount heal = (HealBeamMount)mount;

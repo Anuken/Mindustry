@@ -749,6 +749,7 @@ public class Turret extends ReloadTurret{
             }
 
             ShootPattern pattern = type.shootPattern != null ? type.shootPattern : shoot;
+
             pattern.shoot(barrelCounter, (xOffset, yOffset, angle, delay, mover) -> {
                 queuedBullets++;
                 int barrel = barrelCounter;

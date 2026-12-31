@@ -394,6 +394,16 @@ public class TypeIO{
         }
     }
 
+    public static void writeMountsNet(Writes writes, WeaponMount[] mounts){
+        writes.b(mounts.length);
+        for(WeaponMount m : mounts){
+            writes.b((m.shoot ? 1 : 0) | (m.rotate ? 2 : 0) | (m.active ? 4 : 0));
+            writes.f(m.aimX);
+            writes.f(m.aimY);
+            writes.f(m.switchProgress);
+        }
+    }
+
     public static WeaponMount[] readMounts(Reads read, WeaponMount[] mounts){
         byte len = read.b();
         for(int i = 0; i < len; i++){
@@ -412,11 +422,37 @@ public class TypeIO{
         return mounts;
     }
 
+    public static WeaponMount[] readMountsNet(Reads read, WeaponMount[] mounts){
+        byte len = read.b();
+        for(int i = 0; i < len; i++){
+            byte state = read.b();
+            float ax = read.f(), ay = read.f(), progress = read.f();
+
+            if(i <= mounts.length - 1){
+                WeaponMount m = mounts[i];
+                m.aimX = ax;
+                m.aimY = ay;
+                m.shoot = (state & 1) != 0;
+                m.rotate = (state & 2) != 0;
+                m.active = (state & 4) != 0;
+                m.switchProgress = Math.max(0f, Math.min(1f, progress));
+            }
+        }
+
+        return mounts;
+    }
+
     //this is irrelevant.
     static final WeaponMount[] noMounts = {};
 
     public static WeaponMount[] readMounts(Reads read){
         read.skip(read.b() * (1 + 4 + 4));
+
+        return noMounts;
+    }
+
+    public static WeaponMount[] readMountsNet(Reads read){
+        read.skip(read.b() * (1 + 4 + 4 + 4));
 
         return noMounts;
     }

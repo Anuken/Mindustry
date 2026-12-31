@@ -12,14 +12,12 @@ import arc.scene.ui.Tooltip.*;
 import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
-import mindustry.*;
 import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.entities.*;
 import mindustry.entities.Units.*;
 import mindustry.entities.abilities.*;
 import mindustry.entities.bullet.*;
-import mindustry.entities.pattern.*;
 import mindustry.gen.*;
 import mindustry.graphics.*;
 import mindustry.maps.*;
@@ -672,6 +670,11 @@ public class StatValues{
     public static StatValue weapons(UnitType unit, Seq<Weapon> weapons){
         return table -> {
             table.row();
+
+            Table linkedCards = new Table(), unlinkedCards = new Table();
+            Seq<WeaponLink> links = new Seq<>();
+            IntMap<Table> lastInGroup = new IntMap<>();
+
             for(int i = 0; i < weapons.size; i++){
                 int index = i;
                 Weapon weapon = weapons.get(i);
@@ -680,20 +683,113 @@ public class StatValues{
                     //flipped weapons are not given stats
                     continue;
                 }
+                int switchCount = 0;
+                if(weapon.switchIndex >= 0){
+                    for(Weapon other : weapons){
+                        if(!other.flipSprite && other.switchIndex == weapon.switchIndex){
+                            switchCount++;
+                        }
+                    }
+                }
+                int switchSize = switchCount;
+                Table cards = switchSize > 1 ? linkedCards : unlinkedCards;
 
                 TextureRegion region = !weapon.name.isEmpty() ? Core.atlas.find(weapon.name + "-preview", weapon.region) : null;
 
-                table.table(Styles.grayPanel, w -> {
+                Cell<Table> cell = cards.table(Styles.grayPanel, w -> {
                     w.left().top().defaults().padRight(3).left();
-                    if(region != null && region.found() && weapon.showStatSprite) w.image(region).size(60).scaling(Scaling.bounded).left().top();
-                    w.row();
+
+                    w.table(hb -> {
+                        if(region != null && region.found() && weapon.showStatSprite) hb.image(region).size(60).scaling(Scaling.bounded).left().top().padRight(7);
+                        if(switchSize > 1){
+                            hb.table(tb -> {
+                                tb.left();
+                                tb.add("[stat]" + Core.bundle.get("stat.weapons.switchable")).left().padRight(20);
+                                tb.table(tg -> {
+                                    tg.left().top().defaults().left();
+                                    tg.add(Core.bundle.format("stat.weapons.linked", switchSize)).row();
+                                    tg.add("[white]" + (weapon.minSwitchRange <= 0f ? "0" : Strings.autoFixed(weapon.minSwitchRange / tilesize, 2)) + "[lightgray] - []" +
+                                    (weapon.maxSwitchRange <= 0f ? Core.bundle.get("name.token.unlimited") : Strings.autoFixed(weapon.maxSwitchRange / tilesize, 2)) + " [lightgray]" + StatUnit.blocks.localized());
+                                });
+                            }).left().top();
+                        }
+                        hb.add().expandX();
+                    }).growX().left().row();
+
                     tableInfo(w, "unit." + unit.name + ".weapon." + index + ".info");
 
                     weapon.addStats(unit, w);
-                }).growX().pad(5).margin(10);
-                table.row();
+                });
+                cell.growX().pad(5).margin(10);
+
+                if(switchSize > 1){
+                    Table previous = lastInGroup.get(weapon.switchIndex);
+                    if(previous != null) links.add(new WeaponLink(previous, cell.get()));
+                    lastInGroup.put(weapon.switchIndex, cell.get());
+                }
+                cards.row();
+            }
+
+            if(linkedCards.getChildren().size > 0){
+                if(links.size > 0) linkedCards.marginLeft(26f);
+                table.add(new Stack(linkedCards, new WeaponLinkElement(linkedCards, links))).growX().row();
+            }
+
+            if(unlinkedCards.getChildren().size > 0){
+                table.add(unlinkedCards).growX().row();
             }
         };
+    }
+
+    private record WeaponLink(Table from, Table to){}
+
+    /** Draws arrows between linked weapon cards. */
+    private static class WeaponLinkElement extends Element{
+        final Table cards;
+        final Seq<WeaponLink> links;
+
+        WeaponLinkElement(Table cards, Seq<WeaponLink> links){
+            this.cards = cards;
+            this.links = links;
+            touchable = Touchable.disabled;
+        }
+
+        @Override
+        public void draw(){
+            if(links.size == 0) return;
+            TextureRegion arrowRegion = Core.atlas.find("logic-node");
+            if(arrowRegion == null || !arrowRegion.found()) return;
+
+            cards.validate();
+
+            float box = Scl.scl(20f);
+            float tipOffset = box * 0.375f;
+            float depth = Scl.scl(26f) * 0.75f;
+
+            Lines.stroke(Scl.scl(4f), Pal.accent);
+            Draw.alpha(parentAlpha);
+
+            for(WeaponLink link : links){
+                if(link.from.parent == null || link.to.parent == null) continue;
+
+                link.from.localToAscendantCoordinates(cards, Tmp.v1.setZero());
+                float fx = x + Tmp.v1.x, fy = y + Tmp.v1.y + link.from.getHeight() / 2f;
+                link.to.localToAscendantCoordinates(cards, Tmp.v1.setZero());
+                float tx = x + Tmp.v1.x, ty = y + Tmp.v1.y + link.to.getHeight() / 2f;
+                float dy = (ty == fy ? 0f : ty > fy ? 1f : -1f) * depth * 0.5f;
+
+                Lines.beginLine();
+                Lines.linePoint(fx - tipOffset / 2, fy);
+                Lines.linePoint(fx - depth, fy + dy);
+                Lines.linePoint(fx - depth, ty - dy);
+                Lines.linePoint(tx - tipOffset / 2, ty);
+                Lines.endLine();
+
+                Draw.rect(arrowRegion, fx - tipOffset, fy - 4f, box, box, 0f);
+                Draw.rect(arrowRegion, tx - tipOffset, ty + 4f, box, box, 0f);
+            }
+            Draw.reset();
+        }
     }
 
     public static StatValue abilities(Seq<Ability> abilities){
@@ -853,9 +949,12 @@ public class StatValues{
                     }
 
                     if(type.maxRicochetAngle > 0f){
-                        if(type.maxRicochetAngle < 30f) sep(bt, "@bullet.weakricochet");
-                        else if(type.maxRicochetAngle < 90f) sep(bt, "@bullet.mediumricochet");
-                        else sep(bt, "@bullet.strongricochet");
+                        if(type.maxRicochetPierce < 0 || type.maxRicochetPierce > type.minRicochetPierce){
+                            if(type.maxRicochetAngle < 30f) sep(bt, "@bullet.weakricochet");
+                            else if(type.maxRicochetAngle < 90f) sep(bt, "@bullet.mediumricochet");
+                            else sep(bt, "@bullet.strongricochet");
+                        }
+                        if(type.minRicochetPierce <= 0) sep(bt, "@bullet.snapping");
                     }
 
                     //showing the correct value for lightning damage is annoying
