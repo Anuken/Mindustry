@@ -648,6 +648,10 @@ public class Block extends UnlockableContent implements Senseable{
 
         stats.add(Stat.size, "@x@", size, size);
 
+        if(unitCapModifier != 0){
+            stats.add(Stat.maxUnits, (unitCapModifier < 0 ? "-" : "+") + Math.abs(unitCapModifier));
+        }
+
         if(synthetic()){
             stats.add(Stat.health, health, StatUnit.none);
             if(armor > 0){
@@ -727,10 +731,6 @@ public class Block extends UnlockableContent implements Senseable{
                 () -> Pal.items,
                 () -> (float)entity.items.total() / itemCapacity)
             );
-        }
-
-        if(unitCapModifier != 0){
-            stats.add(Stat.maxUnits, (unitCapModifier < 0 ? "-" : "+") + Math.abs(unitCapModifier));
         }
 
         //liquids added last
